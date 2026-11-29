@@ -1,5 +1,5 @@
 const PREFIX="Drive-";
-const CACHE="Drive-v1795986648163";
+const CACHE="Drive-v1795987068785";
 const ASSETS=['./','./index.html','./manifest.json','./icon.png','./icon-192.png'];
 self.addEventListener('install',e=>{
 self.skipWaiting();

@@ -193,6 +193,29 @@ body.focus #nav { display: none; }
 .arrv { display: flex; align-items: center; gap: 12px; background: #fff7ed; border: 2px solid var(--org); color: #9a3412; border-radius: 14px; padding: 12px 14px; margin: 12px 0; font-weight: 800; animation: pop .3s; }
 .arrv small { display: block; font-weight: 600; opacity: .85; }
 .arrv .em { font-size: 26px; line-height: 1; }
+/* Identité du magasin, import de catalogue */
+.logo { width: 34px; height: 34px; border-radius: 10px; object-fit: cover; background: rgba(255,255,255,.2); flex: none; }
+.logo.em { display: grid; place-items: center; font-size: 20px; }
+.shopinfo { padding: 14px; }
+.shopinfo .welcome { font-size: 16px; font-weight: 700; line-height: 1.3; margin-bottom: 10px; }
+.si-pills { display: flex; flex-wrap: wrap; gap: 8px; }
+.si-pills .pill { max-width: 100%; text-align: left; line-height: 1.25; }
+.filebtn { position: relative; display: inline-flex; align-items: center; justify-content: center; min-height: 48px; padding: 0 16px; margin: 0; border-radius: 12px; background: #eef0f4; color: var(--tx); font-size: 15px; font-weight: 700; overflow: hidden; }
+.filebtn input { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; min-height: 0; }
+textarea { -webkit-user-select: text; user-select: text; width: 100%; resize: vertical; padding: 12px; font-family: inherit; }
+.imp-ta { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 14px; line-height: 1.4; }
+.imp-pills { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
+.pill.bad { background: #fee2e2; color: #b91c1c; }
+.imp-err { background: #fef2f2; border-radius: 12px; padding: 10px 12px; font-size: 13px; color: #991b1b; margin: 8px 0; }
+.imp-err div { padding: 2px 0; }
+.imp-row { display: flex; justify-content: space-between; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--bd); font-size: 14px; }
+.imp-row:last-child { border-bottom: 0; }
+.imp-row .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.logo-row { display: flex; gap: 8px; align-items: center; }
+.logo-row input[type=text] { flex: 1; min-width: 0; }
+.logo-row .logo { background: #e5e7eb; width: 48px; height: 48px; border-radius: 12px; }
+.logo-row .logo.em { font-size: 26px; }
+input[type=color] { padding: 4px; height: 48px; width: 100%; }
 /* Sections (Réglages, Équipe, Rayons) */
 .sec-t { display: flex; align-items: center; gap: 10px; margin: 0 0 6px; font-size: 17px; font-weight: 800; }
 .sec-t .ib { width: 34px; height: 34px; border-radius: 10px; background: var(--cl); color: var(--cd); display: grid; place-items: center; flex: none; }
@@ -427,7 +450,11 @@ const CONFIG = {
     leadMinutes: 60,
     closedWeekdays: '0',
     pickupMode: 'store',
-    driveZone: ''
+    driveZone: '',
+    logo: '🛒',
+    welcome: '',
+    address: '',
+    phone: ''
   }
 };
 
@@ -986,6 +1013,7 @@ function viewShop() {
   <div class="search"><div class="sbox">${ico('search')}<input id="q" data-in="q" type="search" placeholder="Rechercher un produit…" value="${esc(S.q)}" autocomplete="off"></div>
     ${cats.length ? `<div class="chips"><button class="chip ${!S.cat ? 'on' : ''}" data-act="cat" data-v="">Tout</button>${cats.map(c => `<button class="chip ${S.cat === c ? 'on' : ''}" data-act="cat" data-v="${esc(c)}">${esc(c)}</button>`).join('')}</div>` : ''}
   </div>
+  ${!S.q && !S.cat ? shopInfo() : ''}
   ${!total ? `<div class="empty"><span class="big">🛒</span>${S.q || S.cat ? 'Aucun produit ne correspond.' : 'Aucun produit pour le moment.'}</div>` : ''}
   <div class="grid">${list.map(([code, p]) => {
     const q2 = S.cart[code] || 0, out = isOut(p), left = p.stock || 0;
@@ -1159,6 +1187,7 @@ function viewPickDetail(o) {
   const hero = cur ? `<div class="hero">
       <div class="row1">${phHtml(cur.code)}<div class="info"><div class="nm">${esc(cur.l.name)}</div><div class="locbig">${esc(locLabel(cur.loc))}</div></div></div>
       <div class="qty"><b>${cur.l.picked || 0}</b><span>/ ${cur.l.qty}</span></div>
+      ${S.products[cur.code] && S.products[cur.code].demo && (cur.l.picked || 0) < cur.l.qty ? `<button class="blue block" style="margin-top:12px" data-act="simScan" data-c="${cur.code}">${ico('scan')}Simuler le scan (exemple)</button>` : ''}
       <div class="btnrow"><button class="sec" data-act="unpick" data-c="${cur.code}" ${(cur.l.picked || 0) ? '' : 'disabled'}>↩ −1</button><button class="sec" data-act="missing" data-c="${cur.code}">Manquant</button></div>
     </div>`
     : `<div class="hero" style="border-color:var(--c);text-align:center"><div style="font-size:46px">✅</div><div class="nm">Tout est traité</div><div class="sub">Terminez la commande pour prévenir le client.</div></div>`;
@@ -1187,7 +1216,8 @@ function viewProducts() {
       (pf === 'all' || (pf === 'noloc' && noLoc(p)) || (pf === 'low' && isLow(p)) || (pf === 'out' && isOut(p)) || (pf === 'hidden' && p.active === false)))
     .sort((a, b) => a[1].name.localeCompare(b[1].name)).slice(0, S.shown);
   return `<div class="scanbox"><div class="big">${ico('scan')}Scannez un produit</div>${scanInputHtml()}
-    <button class="sec block sm" style="margin-top:10px" data-act="newInternal">Produit sans code-barres : créer un code interne</button></div>
+    <button class="sec block sm" style="margin-top:10px" data-act="newInternal">Produit sans code-barres : créer un code interne</button>
+    <div class="btnrow"><button class="sec sm" data-act="importP">Importer</button><button class="sec sm" data-act="exportP">Exporter</button></div></div>
   <div class="sbox">${ico('search')}<input data-in="q" id="q" type="search" placeholder="Rechercher parmi ${all.length} produits…" value="${esc(S.q)}"></div>
   <div class="chips">${[['all', 'Tous'], ['noloc', 'Sans rayon'], ['low', 'Stock bas'], ['out', 'Rupture'], ['hidden', 'Masqués']].map(([k, l]) => `<button class="chip ${pf === k ? 'on' : ''}" data-act="pfilter" data-v="${k}">${l}<small>${cntBy[k]}</small></button>`).join('')}</div>
   ${!list.length ? '<div class="empty"><span class="big">🏷</span>Aucun produit.</div>' : ''}
@@ -1328,11 +1358,21 @@ function viewSettings() {
     <div class="hint">Alerte dès que le stock d'un produit descend à ce nombre.</div>
   </div>
   <div class="card">
+    <div class="sec-t"><span class="ib">${ico('tag')}</span>Identité</div>
+    <label>Logo (emoji, lien d'image ou photo)</label>
+    <div class="logo-row"><span id="st-logo-prev">${logoHtml()}</span><input type="text" id="st-logo" value="${esc(/^data:/.test(c.logo || '') ? '' : (c.logo || ''))}" placeholder="🛒 ou https://…" autocomplete="off"><label class="filebtn">Photo<input type="file" id="st-logo-file" accept="image/*"></label></div>
+    <label>Couleur principale</label><input type="color" id="st-color" value="${esc(/^#[0-9a-f]{6}$/i.test(S.settings.color || '') ? S.settings.color : CONFIG.color)}">
+    <div class="hint">Les couleurs trop claires sont assombries automatiquement pour rester lisibles.</div>
+    <label>Message d'accueil (page boutique)</label><input id="st-welcome" maxlength="120" value="${esc(c.welcome || '')}" placeholder="Ex : Commandez, on prépare, vous passez récupérer !" autocomplete="off">
+    <label>Adresse</label><input id="st-addr" maxlength="90" value="${esc(c.address || '')}" autocomplete="off">
+    <label>Téléphone du magasin</label><input id="st-tel" type="tel" inputmode="tel" maxlength="30" value="${esc(c.phone || '')}" autocomplete="off">
+  </div>
+  <div class="card">
     <div class="sec-t"><span class="ib">${ico('pin')}</span>Mode de retrait</div>
     <label>Comment le client récupère sa commande</label>
     <select id="st-mode"><option value="store" ${c.pickupMode !== 'drive' ? 'selected' : ''}>Click &amp; collect</option><option value="drive" ${c.pickupMode === 'drive' ? 'selected' : ''}>Drive (véhicule)</option></select>
     <label>Lieu de retrait (affiché au client)</label><input id="st-zone" value="${esc(c.driveZone || '')}" placeholder="Ex : Parking devant le magasin" autocomplete="off">
-    <div class="hint">Click &amp; collect : le client entre en magasin. Drive : il reste dans son véhicule, touche « Je suis arrivé » et l'équipe est alertée.</div>
+    <div class="hint">En mode Drive, le client touche « Je suis arrivé » et l'équipe est alertée.</div>
   </div>
   <div class="card">
     <div class="sec-t"><span class="ib">${ico('clock')}</span>Retrait</div>
@@ -1351,6 +1391,11 @@ function viewSettings() {
     <div class="addrow" style="margin-top:8px"><input type="date" id="st-cd"><button data-act="addClosed">${ico('plus')}Ajouter</button></div>
     ${closed.length ? `<div style="margin-top:6px">${closed.map(d => `<div class="cd-row"><span>${new Date(d + 'T00:00:00').toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</span><button class="sec red-t" data-act="delClosed" data-v="${d}" aria-label="Retirer">${ico('x')}</button></div>`).join('')}</div>` : '<div class="hint" style="margin-top:10px">Aucune date fermée.</div>'}
   </div>
+  <div class="card">
+    <div class="sec-t"><span class="ib">${ico('box')}</span>Données de test</div>
+    <div class="hint" style="margin:0 0 12px">Ajoute 12 produits avec photos, 5 rayons et 2 commandes d'exemple, tous marqués « exemple ». Le bouton rouge supprime uniquement ces exemples (et les commandes passées dessus), jamais vos vrais produits.</div>
+    <div class="btnrow" style="margin-top:0"><button class="sec" data-act="loadDemo">Ajouter les exemples</button><button class="sec red-t" data-act="clearDemo">Supprimer les exemples</button></div>
+  </div>
   <div class="savebar"><button data-act="saveSettings">Enregistrer les réglages</button></div>`;
 }
 async function saveSettings() {
@@ -1360,8 +1405,11 @@ async function saveSettings() {
     shopName: v('st-name').trim() || CONFIG.shopName,
     stockMin: +v('st-min'), daysAhead: +v('st-days'), open: v('st-open'), close: v('st-close'),
     slotMinutes: +v('st-step') || 30, capacity: +v('st-cap'), leadMinutes: +v('st-lead'), closedWeekdays: wd,
-    pickupMode: v('st-mode') === 'drive' ? 'drive' : 'store', driveZone: v('st-zone').trim()
+    pickupMode: v('st-mode') === 'drive' ? 'drive' : 'store', driveZone: v('st-zone').trim(),
+    logo: S.stLogo || v('st-logo').trim() || (/^data:/.test(cfg().logo || '') ? cfg().logo : '🛒'),
+    color: v('st-color'), welcome: v('st-welcome').trim(), address: v('st-addr').trim(), phone: v('st-tel').trim()
   });
+  S.stLogo = null;
   toast('Réglages enregistrés', 'ok');
 }
 
@@ -1393,6 +1441,327 @@ async function addStaff() {
   } catch (e) { toast('Erreur : ' + e.message, 'err'); }
   finally { if (app2) app2.delete(); }
 }
+// Couleur principale : celle du gérant (Réglages) sinon celle du fichier.
+// Une couleur trop claire est assombrie automatiquement (le texte blanc doit rester lisible).
+function brandColor() {
+  let hex = String((S.settings && S.settings.color) || CONFIG.color || '#16a34a');
+  if (!/^#[0-9a-f]{6}$/i.test(hex)) hex = CONFIG.color;
+  let [r, g, b] = [1, 3, 5].map(i => parseInt(hex.substr(i, 2), 16));
+  while ((0.2126 * r + 0.7152 * g + 0.0722 * b) / 255 > 0.55) { r *= 0.92; g *= 0.92; b *= 0.92; }
+  return '#' + [r, g, b].map(x => Math.round(x).toString(16).padStart(2, '0')).join('');
+}
+// Logo du magasin : image (lien ou photo enregistrée) ou emoji
+function logoHtml() {
+  const l = String(cfg().logo || '').trim();
+  if (!l) return '';
+  if (/^(data:image|https?:)/i.test(l)) return `<img class="logo" src="${esc(l)}" alt="">`;
+  return `<span class="logo em">${esc(l)}</span>`;
+}
+// Carte d'accueil de la boutique : message, adresse, horaires, jours fermés, mode de retrait, téléphone
+function shopInfo() {
+  const c = cfg();
+  const names = ['dim.', 'lun.', 'mar.', 'mer.', 'jeu.', 'ven.', 'sam.'];
+  const closed = String(c.closedWeekdays || '').split(',').filter(x => x !== '').map(Number).filter(n => n >= 0 && n <= 6);
+  const bits = [];
+  if (c.address) bits.push(`<span class="pill">${ico('pin')}${esc(c.address)}</span>`);
+  if (c.open && c.close) bits.push(`<span class="pill">${ico('clock')}${esc(c.open)} – ${esc(c.close)}</span>`);
+  if (closed.length) bits.push(`<span class="pill">Fermé : ${closed.map(n => names[n]).join(' ')}</span>`);
+  bits.push(`<span class="pill ok">${ico('check')}${c.pickupMode === 'drive' ? 'Drive' + (c.driveZone ? ' · ' + esc(c.driveZone) : '') : 'Retrait en magasin'}</span>`);
+  if (c.phone) bits.push(`<a class="pill" href="tel:${esc(c.phone)}" style="text-decoration:none;color:inherit">${ico('phone')}${esc(c.phone)}</a>`);
+  return `<div class="card shopinfo">${c.welcome ? `<div class="welcome">${esc(c.welcome)}</div>` : ''}<div class="si-pills">${bits.join('')}</div></div>`;
+}
+// Photo -> logo carré 128 px (PNG, transparence conservée) stocké dans les réglages
+function fileToLogo(file) {
+  return new Promise((res, rej) => {
+    const img = new Image(), url = URL.createObjectURL(file);
+    img.onload = () => {
+      const c = document.createElement('canvas'); c.width = c.height = 128;
+      const s = Math.min(img.width, img.height), sx = (img.width - s) / 2, sy = (img.height - s) / 2;
+      c.getContext('2d').drawImage(img, sx, sy, s, s, 0, 0, 128, 128);
+      URL.revokeObjectURL(url);
+      res(c.toDataURL('image/png'));
+    };
+    img.onerror = () => rej(new Error('Image illisible'));
+    img.src = url;
+  });
+}
+// Modèle d'import : code-barres ; nom ; prix ; catégorie ; rayon ; stock (code vide = code interne automatique)
+const IMP_TPL = 'code-barres;nom;prix;categorie;rayon;stock\n3017620422003;Pâte à tartiner 400 g;4,29;Épicerie;Allée 1;24\n;Pain du jour;0,60;Boulangerie;Boulangerie;30\n';
+const normLabel = s => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim();
+// Découpe un texte CSV / collé depuis un tableur : guillemets, séparateur ; , ou tabulation détecté tout seul
+function csvParse(text) {
+  text = String(text || '').replace(/^\ufeff/, '').replace(/\r\n?/g, '\n');
+  const first = text.split('\n').find(l => l.trim()) || '';
+  const counts = ['\t', ';', ','].map(ch => [ch, first.split(ch).length - 1]).sort((a, b) => b[1] - a[1]);
+  const sep = counts[0][1] ? counts[0][0] : ';';
+  const rows = [];
+  let row = [], cur = '', q = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (q) {
+      if (ch === '"') { if (text[i + 1] === '"') { cur += '"'; i++; } else q = false; }
+      else cur += ch;
+    } else if (ch === '"') q = true;
+    else if (ch === sep) { row.push(cur); cur = ''; }
+    else if (ch === '\n') { row.push(cur); rows.push(row); row = []; cur = ''; }
+    else cur += ch;
+  }
+  row.push(cur); rows.push(row);
+  return rows.map(r => r.map(c => c.trim())).filter(r => r.some(c => c !== ''));
+}
+// Transforme le texte en lignes de produits (avec les erreurs repérées ligne par ligne)
+function parseCatalog(text) {
+  const table = csvParse(text);
+  if (!table.length) return [];
+  const H = {
+    code: /^(code|ean|ean13|gtin|barcode|codebarre|codebarres|code-barre|code-barres)$/,
+    name: /^(nom|name|produit|designation|libelle|article)$/,
+    price: /^(prix|price|pu|tarif)/,
+    cat: /^(categorie|category|famille)$/,
+    loc: /^(rayon|emplacement|location|allee)$/,
+    stock: /^(stock|quantite|qte|qt)$/,
+    min: /^(seuil|stockmin|stock-min|stock_min)/
+  };
+  const head = table[0].map(normLabel);
+  const map = {};
+  head.forEach((h, i) => Object.keys(H).forEach(k => { if (map[k] === undefined && H[k].test(h)) map[k] = i; }));
+  const hasHeader = map.name !== undefined && map.price !== undefined;
+  const dm = hasHeader ? map : { code: 0, name: 1, price: 2, cat: 3, loc: 4, stock: 5, min: 6 };
+  const body = hasHeader ? table.slice(1) : table;
+  const off = hasHeader ? 2 : 1;
+  return body.map((r, i) => {
+    const g = k => (dm[k] === undefined ? '' : (r[dm[k]] || '')).trim();
+    const err = [];
+    const code = g('code').replace(/\s+/g, '');
+    if (/^[\d.,]+e[+-]?\d+$/i.test(code)) err.push('code en notation scientifique (mettez la colonne en texte)');
+    else if (code && !/^\d{6,14}$/.test(code)) err.push('code invalide (6 à 14 chiffres)');
+    const name = g('name');
+    if (!name) err.push('nom manquant');
+    let pr = g('price').replace(/[^\d.,-]/g, '');
+    if (pr.includes('.') && pr.includes(',')) pr = pr.replace(/\./g, '');
+    const price = parseFloat(pr.replace(',', '.'));
+    if (!(price >= 0)) err.push('prix invalide');
+    const st = g('stock'), mn = g('min');
+    return {
+      n: i + off, code, name, price: Math.round(price * 100) / 100, category: g('cat'), locName: g('loc'),
+      stock: st === '' ? null : Math.max(0, parseInt(st, 10) || 0),
+      min: mn === '' ? null : Math.max(0, parseInt(mn, 10) || 0),
+      err
+    };
+  });
+}
+// Compare avec la base : nouveaux, déjà présents, rayons à créer, doublons
+function analyseImport(rows, opt) {
+  const locByName = {};
+  Object.entries(S.locations).forEach(([c, l]) => { locByName[normLabel(l.label)] = c; });
+  const seen = new Set(), newLocs = new Map();
+  rows.forEach(r => {
+    if (r.code) {
+      if (seen.has(r.code)) r.err.push('doublon dans le fichier');
+      seen.add(r.code);
+    }
+    r.exists = !!(r.code && S.products[r.code]);
+    r.loc = '';
+    if (r.locName) {
+      const k = normLabel(r.locName);
+      if (locByName[k]) r.loc = locByName[k];
+      else if (!r.err.length && !newLocs.has(k)) newLocs.set(k, r.locName);
+    }
+    r.status = r.err.length ? 'err' : r.exists ? (opt.update ? 'upd' : 'skip') : 'new';
+  });
+  return { rows, newLocs };
+}
+function openImport() {
+  const o = S.imp || {};
+  openModal(`<div class="sheet-h"><h3 style="margin:0;font-size:20px">Importer des produits</h3><button class="sec sm" data-act="closeModal" aria-label="Fermer">${ico('x')}</button></div>
+    <div class="sub" style="margin-bottom:10px">Collez votre liste (copiée depuis un tableur) ou choisissez un fichier CSV. Colonnes : <b>code-barres ; nom ; prix ; catégorie ; rayon ; stock</b>. Code vide = code interne créé automatiquement.</div>
+    <textarea id="imp-text" class="imp-ta" rows="7" wrap="off" placeholder="3017620422003;Pâte à tartiner 400 g;4,29;Épicerie;Allée 1;24" autocapitalize="none" autocomplete="off" spellcheck="false">${esc(o.text || '')}</textarea>
+    <div class="btnrow"><label class="filebtn">Choisir un fichier<input type="file" id="imp-file" accept=".csv,.tsv,.txt,text/csv,text/plain"></label><button class="sec" data-act="impTpl">Insérer un exemple</button></div>
+    <label class="sw">Mettre à jour les produits déjà présents<input type="checkbox" id="imp-upd" ${o.opt && o.opt.update ? 'checked' : ''}></label>
+    <label class="sw">Remplacer aussi leur stock<input type="checkbox" id="imp-stk" ${o.opt && o.opt.stock ? 'checked' : ''}></label>
+    <div class="sheet-f"><button data-act="impAnalyse">Analyser</button></div>`);
+}
+function previewImport() {
+  const { rows, newLocs, opt } = S.imp;
+  const by = s => rows.filter(r => r.status === s);
+  const nNew = by('new').length, nUpd = by('upd').length, nSkip = by('skip').length, nErr = by('err').length;
+  const nNoLoc = rows.filter(r => (r.status === 'new') && !r.locName).length;
+  const todo = nNew + nUpd;
+  const errs = by('err').slice(0, 6);
+  const sample = rows.filter(r => r.status === 'new' || r.status === 'upd').slice(0, 5);
+  openModal(`<div class="sheet-h"><h3 style="margin:0;font-size:20px">Aperçu de l'import</h3><button class="sec sm" data-act="closeModal" aria-label="Fermer">${ico('x')}</button></div>
+    <div class="imp-pills">
+      <span class="pill ok">${nNew} nouveau${nNew > 1 ? 'x' : ''}</span>
+      ${opt.update ? `<span class="pill ok">${nUpd} mis à jour</span>` : ''}
+      ${nSkip ? `<span class="pill">${nSkip} déjà présent${nSkip > 1 ? 's' : ''} (ignoré${nSkip > 1 ? 's' : ''})</span>` : ''}
+      ${nErr ? `<span class="pill bad">${nErr} en erreur</span>` : ''}
+      ${newLocs.size ? `<span class="pill">${newLocs.size} rayon${newLocs.size > 1 ? 's' : ''} à créer</span>` : ''}
+      ${nNoLoc ? `<span class="pill soon">${nNoLoc} sans rayon</span>` : ''}
+    </div>
+    ${errs.length ? `<div class="imp-err"><b>À corriger (ligne : problème)</b>${errs.map(r => `<div>Ligne ${r.n} : ${esc(r.err.join(', '))}${r.name ? ' · ' + esc(r.name) : ''}</div>`).join('')}${nErr > errs.length ? `<div>… et ${nErr - errs.length} autre(s)</div>` : ''}<div style="margin-top:4px">Les lignes en erreur ne seront pas importées.</div></div>` : ''}
+    ${nNoLoc ? '<div class="hint" style="margin:6px 0">Les produits sans rayon sont importés, mais ne pourront pas être localisés au picking : filtre « Sans rayon » dans Produits.</div>' : ''}
+    ${sample.length ? `<div class="card" style="box-shadow:none;border:1px solid var(--bd);padding:6px 12px;margin:8px 0">${sample.map(r => `<div class="imp-row"><span class="nm">${esc(r.name)}</span><span>${money(r.price)}${r.stock != null ? ' · ' + r.stock : ''}</span></div>`).join('')}</div>` : ''}
+    <div class="sheet-f"><button data-act="impRun" ${todo ? '' : 'disabled'}>${todo ? 'Importer ' + todo + ' produit' + (todo > 1 ? 's' : '') : 'Rien à importer'}</button><button class="sec" data-act="impBack">Modifier</button></div>`);
+}
+async function runImport() {
+  const { rows, newLocs, opt } = S.imp;
+  const todo = rows.filter(r => r.status === 'new' || r.status === 'upd');
+  if (!todo.length) return;
+  const prog = msg => openModal(`<h3 style="margin:0 0 8px">Import en cours…</h3><div class="sub">${esc(msg)}</div><div class="bar" style="margin-top:14px"><i style="width:60%"></i></div>`);
+  let created = 0, updated = 0;
+  try {
+    prog('Création des rayons…');
+    const locMap = {};
+    for (const [k, label] of newLocs) {
+      const code = eanFull('29', await nextCounter('loc'));
+      await R('locations/' + code).set({ label, createdAt: Date.now() });
+      locMap[k] = code;
+    }
+    const now = Date.now();
+    let batch = {}, size = 0;
+    const flush = async () => { if (size) { await R('products').update(batch); batch = {}; size = 0; } };
+    for (const r of todo) {
+      let code = r.code;
+      if (!code) { do { code = eanFull('20', await nextCounter('prod')); } while (S.products[code]); }
+      const loc = r.loc || (r.locName ? locMap[normLabel(r.locName)] : '') || '';
+      if (r.status === 'new') {
+        batch[code] = { name: r.name, price: r.price, category: r.category || null, loc, stock: r.stock || 0, stockMin: r.min, active: true, createdAt: now, updatedAt: now };
+        created++;
+      } else {
+        batch[code + '/name'] = r.name; batch[code + '/price'] = r.price; batch[code + '/updatedAt'] = now;
+        if (r.category) batch[code + '/category'] = r.category;
+        if (loc) batch[code + '/loc'] = loc;
+        if (r.min != null) batch[code + '/stockMin'] = r.min;
+        if (opt.stock && r.stock != null) batch[code + '/stock'] = r.stock;
+        updated++;
+      }
+      size++;
+      if (size >= 100) { prog('Produits : ' + (created + updated) + ' / ' + todo.length); await flush(); }
+    }
+    await flush();
+    S.imp = null;
+    openModal(`<div style="text-align:center;padding:10px 0 4px"><div style="font-size:46px">✅</div><h3 style="margin:8px 0">Import terminé</h3>
+      <div class="sub">${created} produit${created > 1 ? 's' : ''} créé${created > 1 ? 's' : ''}${updated ? ', ' + updated + ' mis à jour' : ''}${newLocs.size ? ', ' + newLocs.size + ' rayon' + (newLocs.size > 1 ? 's' : '') + ' créé' + (newLocs.size > 1 ? 's' : '') : ''}.</div>
+      <div class="hint" style="margin-top:8px">Ajoutez les photos plus tard, produit par produit (touchez un produit). Imprimez les étiquettes des nouveaux rayons dans l'onglet Rayons.</div></div>
+      <div class="sheet-f"><button data-act="closeModal">Fermer</button></div>`);
+  } catch (e) {
+    openModal(`<div class="sheet-h"><h3 style="margin:0">Import interrompu</h3><button class="sec sm" data-act="closeModal" aria-label="Fermer">${ico('x')}</button></div>
+      <div class="sub">${created + updated} ligne(s) traitée(s) avant l'arrêt. Vous pouvez relancer : les produits déjà créés seront simplement ignorés (ou mis à jour si l'option est cochée).</div>
+      <div class="card" style="margin-top:12px;word-break:break-word"><b>${esc(e.code || 'erreur')}</b><br>${esc(e.message || String(e))}</div>`);
+  }
+}
+// Catalogue actuel en texte : séparateur ; (fichier CSV) ou tabulation (collage dans un tableur)
+function catalogText(sep) {
+  const cell = v => { v = v == null ? '' : String(v); return /[;"\n\t]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
+  const lines = [['code-barres', 'nom', 'prix', 'categorie', 'rayon', 'stock', 'seuil'].join(sep)];
+  Object.entries(S.products).sort((a, b) => a[1].name.localeCompare(b[1].name)).forEach(([c, p]) => {
+    lines.push([c, p.name, String(p.price).replace('.', ','), p.category || '', p.loc && S.locations[p.loc] ? S.locations[p.loc].label : '', p.stock || 0, p.stockMin == null ? '' : p.stockMin].map(cell).join(sep));
+  });
+  return lines.join('\n') + '\n';
+}
+// Fichier CSV choisi pour l'import -> son texte est placé dans la zone ; photo choisie pour le logo -> compressée
+document.addEventListener('change', async e => {
+  const id = e.target && e.target.id;
+  if (id === 'imp-file') {
+    const f = e.target.files[0]; if (!f) return;
+    try { $('#imp-text').value = await f.text(); toast('Fichier chargé : touchez Analyser', 'ok'); }
+    catch (err) { toast('Fichier illisible', 'err'); }
+  }
+  if (id === 'st-logo-file') {
+    const f = e.target.files[0]; if (!f) return;
+    try {
+      S.stLogo = await fileToLogo(f);
+      $('#st-logo-prev').innerHTML = `<img class="logo" src="${S.stLogo}" alt="">`;
+      toast('Photo prête : touchez Enregistrer', 'ok');
+    } catch (err) { toast(err.message, 'err'); }
+  }
+});
+// Photo d'exemple : pastille colorée avec un emoji (image SVG intégrée)
+function demoPhoto(emoji, color) {
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="320" height="320"><rect width="320" height="320" fill="${color}"/><text x="160" y="205" font-size="150" text-anchor="middle">${emoji}</text></svg>`;
+  return 'data:image/svg+xml;base64,' + btoa(unescape(encodeURIComponent(svg)));
+}
+const DEMO = {
+  locs: ['Allée 1 · Épicerie', 'Allée 2 · Boissons', 'Frigo · Frais', 'Boulangerie', 'Allée 5 · Hygiène'],
+  // [nom, prix, catégorie, rayon (index), stock, emoji, couleur]
+  prods: [
+    ['Pâtes spaghetti 500 g', 1.35, 'Épicerie', 0, 40, '🍝', '#fde68a'],
+    ['Riz basmati 1 kg', 2.9, 'Épicerie', 0, 25, '🍚', '#e7e5e4'],
+    ['Huile de tournesol 1 L', 3.2, 'Épicerie', 0, 4, '🌻', '#fef08a'],
+    ['Eau minérale 1,5 L', 0.6, 'Boissons', 1, 120, '💧', '#bae6fd'],
+    ['Jus d\'orange 1 L', 2.1, 'Boissons', 1, 18, '🍊', '#fed7aa'],
+    ['Cola 1,5 L', 2.25, 'Boissons', 1, 0, '🥤', '#fecaca'],
+    ['Lait demi-écrémé 1 L', 1.09, 'Frais', 2, 8, '🥛', '#e0f2fe'],
+    ['Yaourt nature x4', 2.4, 'Frais', 2, 5, '🍶', '#f1f5f9'],
+    ['Fromage portions', 2.8, 'Frais', 2, 30, '🧀', '#fde047'],
+    ['Baguette tradition', 1.1, 'Boulangerie', 3, 15, '🥖', '#fcd9a8'],
+    ['Savon liquide 500 ml', 2.5, 'Hygiène', 4, 22, '🧼', '#d9f99d'],
+    ['Dentifrice', 1.9, 'Hygiène', 4, 3, '🪥', '#a7f3d0']
+  ]
+};
+const demoCode = i => eanFull('20', 9001 + i);
+const demoLoc = i => eanFull('29', 9001 + i);
+async function loadDemo() {
+  // Pas de confirm() : certains environnements (aperçu, PWA) le bloquent silencieusement
+  toast('Ajout des exemples…');
+  const step = [];
+  try {
+    const now = Date.now();
+    for (let i = 0; i < DEMO.locs.length; i++) await R('locations/' + demoLoc(i)).set({ label: DEMO.locs[i], createdAt: now, demo: true });
+    step.push('rayons');
+    const prods = {};
+    for (let i = 0; i < DEMO.prods.length; i++) {
+      const [name, price, category, l, stock, emoji, color] = DEMO.prods[i];
+      const code = demoCode(i), photo = demoPhoto(emoji, color);
+      prods[code] = { name, price, category, loc: demoLoc(l), stock, stockMin: null, active: true, createdAt: now, updatedAt: now, demo: true };
+      await R('products/' + code).set(prods[code]);
+      await R('photos/' + code).set(photo);
+      S.photos[code] = photo;
+    }
+    step.push('produits');
+    // 2 commandes d'exemple (n°9001 nouvelle, n°9002 prête) pour tester picking / remise
+    const mins = Math.ceil((new Date().getHours() * 60 + new Date().getMinutes() + 90) / 30) * 30;
+    const slotTime = pad(Math.floor(mins / 60) % 24) + ':' + pad(mins % 60);
+    const mk = (num, name, status, items) => {
+      const lines = {}; let total = 0;
+      items.forEach(([i, q]) => {
+        const p = prods[demoCode(i)];
+        lines[demoCode(i)] = { name: p.name, price: p.price, qty: q, picked: status === 'prete' ? q : 0 };
+        total += p.price * q;
+      });
+      const o = { uid: 'demo', num, name, phone: '0600000000', slotDate: dkey(new Date()), slotTime, status, createdAt: Date.now(), lines, total: Math.round(total * 100) / 100, demo: true };
+      if (status === 'prete') o.claimedName = 'Démo';
+      return R('orders').push().set(o);
+    };
+    await mk(9001, 'Client exemple A', 'nouvelle', [[0, 2], [3, 6], [6, 2], [9, 1]]);
+    await mk(9002, 'Client exemple B', 'prete', [[4, 1], [7, 2]]);
+    step.push('commandes');
+    // Vérification : relit la base
+    const snap = await R('products').once('value');
+    const n = Object.values(snap.val() || {}).filter(p => p.demo).length;
+    toast('Exemples ajoutés ✔ (' + n + ' produits en base)', 'ok');
+  } catch (e) {
+    // Erreur visible (et pas seulement un toast qui disparaît)
+    openModal(`<div class="sheet-h"><h3 style="margin:0">Ajout impossible</h3><button class="sec sm" data-act="closeModal" aria-label="Fermer">${ico('x')}</button></div>
+      <div class="sub">Étapes réussies : ${step.join(', ') || 'aucune'}</div>
+      <div class="card" style="margin-top:12px;word-break:break-word"><b>${esc(e.code || 'erreur')}</b><br>${esc(e.message || String(e))}</div>
+      <div class="sub">Si c'est « permission denied » : les règles Firebase ne sont pas publiées, ou ce compte n'est pas gérant.</div>`);
+  }
+}
+async function clearDemo() {
+  const pc = Object.entries(S.products).filter(([c, p]) => p.demo).map(([c]) => c);
+  const lc = Object.entries(S.locations).filter(([c, l]) => l.demo).map(([c]) => c);
+  const set = new Set(pc);
+  // commandes d'exemple + commandes de test passées uniquement sur des produits d'exemple
+  const oc = Object.values(S.orders).filter(o => o.demo || (set.size && Object.keys(o.lines || {}).length && Object.keys(o.lines).every(c => set.has(c)))).map(o => o.id);
+  if (!pc.length && !lc.length && !oc.length) return toast('Aucun exemple à supprimer', 'warn');
+  try {
+    for (const id of oc) await R('orders/' + id).remove();
+    for (const c of pc) { await R('products/' + c).remove(); await R('photos/' + c).remove(); delete S.photos[c]; }
+    for (const c of lc) await R('locations/' + c).remove();
+    toast('Supprimé : ' + pc.length + ' produit(s), ' + lc.length + ' rayon(s), ' + oc.length + ' commande(s)', 'ok');
+  } catch (e) { toast('Erreur : ' + e.message, 'err'); }
+}
 
 function go(v) { S.view = v; S.q = ''; S.cat = ''; S.shown = 60; renderSoon(); window.scrollTo(0, 0); }
 
@@ -1420,7 +1789,7 @@ function render() {
   const ae = document.activeElement;
   const aid = ae && ae.id, sel = ae && ae.selectionStart;
   // Header
-  $('#hdr').innerHTML = `<b>${esc(shopName())}</b><span class="spacer"></span>` +
+  $('#hdr').innerHTML = `${logoHtml()}<b>${esc(shopName())}</b><span class="spacer"></span>` +
     (S.mode === 'pro' && S.pro ? `<span class="who"><span class="av">${esc((S.pro.name || '?').charAt(0).toUpperCase())}</span>${S.pro.role === 'manager' ? 'Gérant' : 'Préparateur'}</span><button data-act="logout">Quitter</button>`
       : `<button data-act="login">Espace équipe</button>`);
   // Nav
@@ -1495,6 +1864,39 @@ const ACT = {
   addClosed: async () => { const v = $('#st-cd').value; if (v) await R('settings/closed/' + v).set(true); },
   delClosed: async d => { await R('settings/closed/' + d.v).remove(); }
 };
+ACT.importP = () => openImport();
+ACT.impTpl = () => { $('#imp-text').value = IMP_TPL; };
+ACT.impBack = () => openImport();
+ACT.impAnalyse = () => {
+  const text = $('#imp-text').value;
+  const opt = { update: $('#imp-upd').checked, stock: $('#imp-stk').checked };
+  const rows = parseCatalog(text);
+  if (!rows.length) return toast('Rien à analyser : collez votre liste', 'warn');
+  if (rows.length > 3000) return toast('Maximum 3000 lignes à la fois', 'err');
+  const a = analyseImport(rows, opt);
+  S.imp = { text, opt, rows: a.rows, newLocs: a.newLocs };
+  previewImport();
+};
+ACT.impRun = () => runImport();
+ACT.exportP = () => {
+  const n = Object.keys(S.products).length;
+  if (!n) return toast('Aucun produit à exporter', 'warn');
+  openModal(`<div class="sheet-h"><h3 style="margin:0;font-size:20px">Exporter le catalogue</h3><button class="sec sm" data-act="closeModal" aria-label="Fermer">${ico('x')}</button></div>
+    <div class="sub">${n} produit${n > 1 ? 's' : ''} : code-barres, nom, prix, catégorie, rayon, stock, seuil. Vous pouvez le modifier dans un tableur puis le réimporter (option « mettre à jour »).</div>
+    <div class="sheet-f"><button data-act="expDl">Télécharger (CSV)</button><button class="sec" data-act="expCopy">Copier pour un tableur</button></div>`);
+};
+ACT.expDl = () => {
+  const blob = new Blob(['\ufeff' + catalogText(';')], { type: 'text/csv;charset=utf-8' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'catalogue-' + dkey(new Date()) + '.csv';
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+};
+ACT.expCopy = async () => {
+  try { await navigator.clipboard.writeText(catalogText('\t')); toast('Copié : collez dans votre tableur', 'ok'); }
+  catch (e) { toast('Copie impossible : utilisez Télécharger', 'err'); }
+};
 // Client : feuille « Je suis arrivé » (véhicule / place facultatif)
 ACT.arrive = d => openModal(`<div class="sheet-h"><h3 style="margin:0;font-size:20px">Je suis arrivé</h3><button class="sec sm" data-act="closeModal" aria-label="Fermer">${ico('x')}</button></div>
   <div class="sub">Dites comment vous trouver : l'équipe vous apporte la commande.</div>
@@ -1511,6 +1913,10 @@ ACT.arriveOk = async d => {
     toast('Le magasin est prévenu ✔', 'ok');
   } catch (e) { toast('Erreur : ' + e.message, 'err'); }
 };
+ACT.loadDemo = () => loadDemo();
+ACT.clearDemo = () => clearDemo();
+// Test sans liseuse : simule la lecture du code du produit en cours (visible seulement sur les produits d'exemple)
+ACT.simScan = d => handleScan(d.c);
 ACT.pfilter = d => { S.pfilter = d.v; S.shown = 60; renderSoon(); };
 ACT.pfStock = d => { const i = $('#pf-stock'); if (i) i.value = Math.max(0, (parseInt(i.value || '0', 10) || 0) + (+d.d)); };
 
@@ -1537,8 +1943,9 @@ document.addEventListener('keydown', e => {
 });
 
 function applyTheme() {
-  document.documentElement.style.setProperty('--c', CONFIG.color);
-  const m = document.querySelector('meta[name=theme-color]'); if (m) m.content = CONFIG.color;
+  const col = brandColor();
+  document.documentElement.style.setProperty('--c', col);
+  const m = document.querySelector('meta[name=theme-color]'); if (m) m.content = col;
   document.title = shopName();
 }
 function installManifest() {
