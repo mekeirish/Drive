@@ -249,6 +249,14 @@ body .oc:has(.b-nouvelle) > button[data-act="pick"]::before { content: '+'; font
   body .who { font-size: 0; gap: 0; }
   body .who .av { font-size: 14px; }
 }
+#hdr .bell { width: 36px; padding: 0; flex: none; display: inline-flex; align-items: center; justify-content: center; }
+#hdr .bell .i { width: 18px; height: 18px; }
+#hdr .bell:not(.on) { opacity: .75; }
+#hdr .bell.on { background: rgba(255,255,255,.34); }
+@media (max-width: 430px) {
+  #hdr .bell ~ .who { font-size: 0; gap: 0; }
+  #hdr .bell ~ .who .av { font-size: 14px; }
+}
 /* ===== Interface client : style boutique ===== */
 :root { --bg: #f6f5f1; --bg: color-mix(in srgb, var(--c) 4%, #f7f6f2); --ring: rgba(15, 23, 42, .07); --sh: 0 1px 2px rgba(15,23,42,.04), 0 8px 22px rgba(15,23,42,.05); }
 html, body { background: var(--bg); }
@@ -645,6 +653,92 @@ function closeModal() {
   $('#modalBox').innerHTML = '';
   S.scanModal = null;
 }
+const pushOk = () => !!(PUSH.url && PUSH.key && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window);
+
+function pushU8(s) {
+  s = s.replace(/-/g, '+').replace(/_/g, '/');
+  while (s.length % 4) s += '=';
+  return Uint8Array.from(atob(s), c => c.charCodeAt(0));
+}
+
+// Abonnement de cet appareil (créé si besoin) → { endpoint, keys } ou exception
+async function pushSub() {
+  const reg = await Promise.race([navigator.serviceWorker.ready, new Promise((_, no) => setTimeout(() => no(new Error('sw')), 8000))]);
+  let sub = await reg.pushManager.getSubscription();
+  const cur = sub && sub.options && sub.options.applicationServerKey;
+  if (cur && btoa(String.fromCharCode(...new Uint8Array(cur))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '') !== PUSH.key) {
+    await sub.unsubscribe(); sub = null;   // ancienne clé : on repart propre
+  }
+  if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: pushU8(PUSH.key) });
+  const j = sub.toJSON();
+  return { endpoint: j.endpoint, keys: { p256dh: j.keys.p256dh, auth: j.keys.auth } };
+}
+
+// À appeler depuis un clic : demande l'autorisation puis s'abonne. null si refus ou indisponible.
+async function pushAsk() {
+  if (!pushOk() || Notification.permission === 'denied') return null;
+  try {
+    if (Notification.permission !== 'granted' && await Notification.requestPermission() !== 'granted') return null;
+    return await pushSub();
+  } catch (e) { return null; }
+}
+
+// Prévient le Worker ; il relit tout dans Firebase avant d'envoyer (rien n'est cru sur parole).
+function pushPing(type, id) {
+  if (!PUSH.url) return;
+  try {
+    fetch(PUSH.url.replace(/\/+$/, '') + '/event', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ type, id }), keepalive: true }).catch(() => { });
+  } catch (e) { }
+}
+
+// ---- Équipe : appareils enregistrés dans pushStaff/<empreinte> ----
+async function pushHash(endpoint) {
+  const h = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(endpoint));
+  return [...new Uint8Array(h)].map(b => b.toString(16).padStart(2, '0')).join('').slice(0, 32);
+}
+async function pushStaffSave(sub) {
+  S.pushKey = await pushHash(sub.endpoint);
+  await R('pushStaff/' + S.pushKey).set({ endpoint: sub.endpoint, keys: sub.keys, uid: S.pro.uid, role: S.pro.role, name: S.pro.name || '', t: Date.now() });
+  S.pushOn = true;
+  localStorage.setItem('drive.pushStaff', '1');
+}
+async function pushStaffOff() {
+  try { if (S.pushKey) await R('pushStaff/' + S.pushKey).remove(); } catch (e) { }
+  S.pushOn = false; S.pushKey = null;
+}
+// À la connexion : on rattache l'appareil au compte, ou on propose d'activer (une seule fois).
+async function pushStaffSync() {
+  if (!pushOk() || !S.pro) return;
+  S.pushOn = false;
+  const flag = localStorage.getItem('drive.pushStaff');
+  if (flag === '1' && Notification.permission === 'granted') {
+    try { await pushStaffSave(await pushSub()); } catch (e) { }
+  } else if (flag === null && Notification.permission !== 'denied') {
+    setTimeout(pushStaffOffer, 1200);
+  }
+  renderSoon();
+}
+function pushStaffOffer() {
+  if (!S.pro || S.pushOn || $('#modal').classList.contains('on')) return;
+  openModal(`<div class="sheet-h"><h3 style="margin:0;font-size:20px">Alertes de commande</h3><button class="sec sm" data-act="pushStaffNo" aria-label="Fermer">${ico('x')}</button></div>
+    <div class="sub">Soyez prévenu d'une nouvelle commande, d'un client arrivé ou d'un stock bas, même appli fermée.</div>
+    <div class="sheet-f"><button data-act="pushStaffYes">Activer les alertes</button></div>`);
+}
+
+// ---- Client : être prévenu quand la commande est prête ----
+async function pushClientAttach(id) {
+  const sub = await pushAsk();
+  if (!sub) return false;
+  try { await R('orders/' + id + '/push').set(sub); return true; } catch (e) { return false; }
+}
+function pushClientOffer(id) {
+  if (!pushOk() || Notification.permission === 'denied') return;
+  if (Notification.permission === 'granted') { pushClientAttach(id); return; }
+  if (Date.now() - (+localStorage.getItem('drive.pushNo') || 0) < 30 * 86400000) return;
+  openModal(`<div class="sheet-h"><h3 style="margin:0;font-size:20px">Être prévenu ?</h3><button class="sec sm" data-act="pushNo" aria-label="Fermer">${ico('x')}</button></div>
+    <div class="sub">Une notification dès que votre commande est prête.</div>
+    <div class="sheet-f"><button data-act="pushYes" data-id="${id}">Activer les notifications</button></div>`);
+}
 
 function fileToJpeg(file, max = 320, q = .7) {
   return new Promise((res, rej) => {
@@ -682,6 +776,8 @@ const S = {
   uid: null, staff: {}, proRefs: [], started: false,
   watching: {}, proListening: false
 };
+// Notifications : adresse du Worker + clé publique VAPID (voir la fiche client). Vide = notifications désactivées.
+const PUSH = { url: 'https://drive-worker.mmm1747lb.workers.dev', key: 'BDcdehyxrh97OxdhJS3qQv_PEy8Phlw7Twhq0F_0WwRCJrmdLUz6fGfgNlWzlaTzdWVhrqCMyMLwoka8-xMtLYA' };
 const cfg = () => Object.assign({}, CONFIG.defaults, S.settings);
 const shopName = () => S.settings.shopName || CONFIG.shopName;
 const saveCart = () => localStorage.setItem('drive.cart', JSON.stringify(S.cart));
@@ -792,6 +888,7 @@ function listenShop() {
 function listenPro() {
   if (S.proListening) return;
   S.proListening = true;
+  pushStaffSync();
   const on = (q, ev, fn) => { q.on(ev, fn); S.proRefs.push([q, ev, fn]); };
   const q = R('orders').orderByChild('createdAt').limitToLast(200);
   const put = s => {
@@ -859,6 +956,11 @@ async function adjustStock(code, delta, type, meta = {}) {
     t: Date.now(), type, code, name: p.name || '', delta, after,
     by: S.pro ? S.pro.name : (meta.by || 'client')
   }, meta));
+  // Stock bas / rupture : on prévient les gérants quand le seuil vient d'être franchi
+  if (delta < 0 && S.pro) {
+    const mn = stockMinOf(p);
+    if (after === 0 || (after <= mn && after - delta > mn)) pushPing('low', code);
+  }
   return { ok: true, after };
 }
 
@@ -899,6 +1001,7 @@ async function cancelOrder(id, by) {
   if (prev.slotDate && prev.slotTime) {
     slotRef(prev.slotDate, prev.slotTime).transaction(n => Math.max(0, (n || 0) - 1));
   }
+  pushPing('cancelled', id);
   return true;
 }
 
@@ -949,7 +1052,9 @@ async function submitOrder() {
     watchOrder(ref.key);
     S.cart = {}; saveCart(); S.co.time = '';
     toast(`Commande n°${num} envoyée !`, 'ok');
+    pushPing('new', ref.key);
     go('orders');
+    pushClientOffer(ref.key);
   } catch (e) {
     sref.transaction(n => Math.max(0, (n || 0) - 1));
     toast('Erreur : ' + e.message, 'err');
@@ -1048,7 +1153,7 @@ async function finishOrder() {
     x.status = 'prete'; x.readyAt = Date.now();
     return x;
   });
-  if (res.committed) { toast('Commande prête ✔', 'ok'); S.pickId = null; S.pickFb = null; renderSoon(); }
+  if (res.committed) { toast('Commande prête ✔', 'ok'); pushPing('ready', o.id); S.pickId = null; S.pickFb = null; renderSoon(); }
   else toast('Il reste des articles à traiter', 'err');
 }
 
@@ -1272,8 +1377,10 @@ async function doLogin() {
   try { await firebase.auth().signInWithEmailAndPassword(email, pw); closeModal(); }
   catch (e) { toast('Connexion refusée : e-mail ou mot de passe incorrect', 'err'); }
 }
-function logout() {
+async function logout() {
   S.pickId = null;
+  // L'appareil ne reçoit plus les alertes de l'équipe une fois déconnecté (sans bloquer si hors ligne)
+  await Promise.race([pushStaffOff(), new Promise(r => setTimeout(r, 1500))]);
   firebase.auth().signOut();   // onAuthStateChanged repasse en client anonyme
 }
 
@@ -1952,7 +2059,7 @@ function render() {
   const aid = ae && ae.id, sel = ae && ae.selectionStart;
   // Header
   $('#hdr').innerHTML = `${logoHtml()}<b>${esc(shopName())}</b><span class="spacer"></span>` +
-    (S.mode === 'pro' && S.pro ? `<span class="who"><span class="av">${esc((S.pro.name || '?').charAt(0).toUpperCase())}</span>${S.pro.role === 'manager' ? 'Gérant' : 'Préparateur'}</span><button data-act="logout">Quitter</button>`
+    (S.mode === 'pro' && S.pro ? `${pushOk() ? `<button class="bell ${S.pushOn ? 'on' : ''}" data-act="pushStaff" aria-label="${S.pushOn ? 'Désactiver les alertes' : 'Activer les alertes'}"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9a6 6 0 0 1 12 0c0 6 2 7 2 7H4s2-1 2-7M10 20a2 2 0 0 0 4 0${S.pushOn ? '' : 'M4 4l16 16'}"/></svg></button>` : ''}<span class="who"><span class="av">${esc((S.pro.name || '?').charAt(0).toUpperCase())}</span>${S.pro.role === 'manager' ? 'Gérant' : 'Préparateur'}</span><button data-act="logout">Quitter</button>`
       : `<button data-act="login">Espace équipe</button>`);
   // Nav
   const items = navItems();
@@ -2071,11 +2178,40 @@ ACT.arriveOk = async d => {
     localStorage.setItem('drive.spot', spot);
     await R('orders/' + d.id + '/spot').set(spot);
     await R('orders/' + d.id + '/arrived').set(Date.now());
+    pushPing('arrived', d.id);
     closeModal();
     toast('Le magasin est prévenu ✔', 'ok');
   } catch (e) { toast('Erreur : ' + e.message, 'err'); }
 };
 ACT.loadDemo = () => loadDemo();
+// Cloche de l'en-tête (équipe) : activer / désactiver les alertes sur cet appareil
+ACT.pushStaff = async () => {
+  if (S.pushOn) {
+    await pushStaffOff();
+    localStorage.setItem('drive.pushStaff', '0');
+    toast('Alertes désactivées', 'ok');
+    return renderSoon();
+  }
+  const sub = await pushAsk();
+  if (!sub) return toast(window.Notification && Notification.permission === 'denied' ? 'Autorisez les notifications dans les réglages du téléphone' : 'Notifications indisponibles', 'err');
+  try { await pushStaffSave(sub); toast('Alertes activées ✔', 'ok'); }
+  catch (e) { toast('Erreur : ' + e.message, 'err'); }
+  renderSoon();
+};
+ACT.pushStaffYes = async () => {
+  closeModal();
+  const sub = await pushAsk();
+  if (!sub) { localStorage.setItem('drive.pushStaff', '0'); return toast('Alertes non activées', 'warn'); }
+  try { await pushStaffSave(sub); toast('Alertes activées ✔', 'ok'); } catch (e) { toast('Erreur : ' + e.message, 'err'); }
+  renderSoon();
+};
+ACT.pushStaffNo = () => { closeModal(); localStorage.setItem('drive.pushStaff', '0'); };
+ACT.pushYes = async d => {
+  closeModal();
+  const ok = await pushClientAttach(d.id);
+  toast(ok ? 'Vous serez prévenu ✔' : 'Notifications non activées', ok ? 'ok' : 'warn');
+};
+ACT.pushNo = () => { closeModal(); localStorage.setItem('drive.pushNo', String(Date.now())); };
 ACT.clearDemo = () => clearDemo();
 // Test sans liseuse : simule la lecture du code du produit en cours (visible seulement sur les produits d'exemple)
 ACT.simScan = d => handleScan(d.c);
