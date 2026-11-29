@@ -17,7 +17,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#1c984c">
+<meta name="theme-color" content="#1c994d">
 <meta name="mobile-web-app-capable" content="yes">
 <title>Drive</title>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
@@ -216,6 +216,123 @@ textarea { -webkit-user-select: text; user-select: text; width: 100%; resize: ve
 .logo-row .logo { background: #e5e7eb; width: 48px; height: 48px; border-radius: 12px; }
 .logo-row .logo.em { font-size: 26px; }
 input[type=color] { padding: 4px; height: 48px; width: 100%; }
+/* ===== Ajustements : une seule ligne, boutons distincts ===== */
+body .badge, body .pill, body .chip, body .kpi span { white-space: nowrap; }
+body .pill { padding: 4px 10px; font-size: 12.5px; gap: 5px; max-width: 100%; }
+body .pill .i { width: 15px; height: 15px; flex: none; }
+body .oc-h { align-items: center; }
+body .oc-h > div:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+body .oc-h .badge { flex: none; }
+/* Rangée d'infos sous le titre d'une commande : une seule ligne */
+body .oc-h + div { display: flex; flex-wrap: nowrap; gap: 6px; min-width: 0; }
+body .oc-h + div > .pill { flex: none; }
+body .oc-h + div > .pill:last-child { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; display: inline-block; line-height: 1.7; }
+body .oc-h + div > .pill:last-child .i { display: inline-block; vertical-align: -3px; margin-right: 5px; }
+body .kpi { padding: 12px 10px; }
+body .kpi span { font-size: 11.5px; }
+/* Message « Ouvert / Fermé » de la boutique */
+body .si-open { display: flex; white-space: nowrap; max-width: 100%; }
+body .si-open small { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+/* Bandeau « prête » : titre sur une ligne, détail dessous */
+body .ready b { display: block; font-size: 16px; line-height: 1.25; }
+body .ready small { display: block; font-size: 13.5px; font-weight: 600; opacity: .85; margin-top: 1px; }
+body .sub { font-size: 13.5px; }
+
+/* Picking : « Préparer » (nouvelle) et « Reprendre » (déjà commencée) bien différents */
+body .oc:has(.b-en_preparation) > button[data-act="pick"] { background: var(--org); }
+body .oc:has(.b-en_preparation) > button[data-act="pick"]::before { content: '▶'; font-size: 12px; }
+body .oc:has(> button[data-act="pick"]):has(.b-en_preparation) { box-shadow: inset 5px 0 0 var(--org), var(--sh); }
+body .oc:has(.b-nouvelle) > button[data-act="pick"]::before { content: '+'; font-size: 20px; font-weight: 700; line-height: 1; }
+
+/* Petits écrans : l'en-tête garde le logo, le nom et la sortie */
+@media (max-width: 380px) {
+  body .who { font-size: 0; gap: 0; }
+  body .who .av { font-size: 14px; }
+}
+/* ===== Interface client : style boutique ===== */
+:root { --bg: #f6f5f1; --bg: color-mix(in srgb, var(--c) 4%, #f7f6f2); --ring: rgba(15, 23, 42, .07); --sh: 0 1px 2px rgba(15,23,42,.04), 0 8px 22px rgba(15,23,42,.05); }
+html, body { background: var(--bg); }
+body { font-variant-numeric: tabular-nums; }
+h2 { font-size: 24px; font-weight: 800; letter-spacing: -.5px; margin: 10px 0 14px; }
+h3 { letter-spacing: -.2px; }
+.card { box-shadow: var(--sh); border: 1px solid var(--ring); }
+
+/* En-tête : logo sur pastille blanche + auvent festonné aux couleurs du magasin */
+#hdr { background: var(--c); box-shadow: none; overflow: visible; }
+#hdr::after { content: ''; position: absolute; left: 0; right: 0; top: 100%; height: 11px; pointer-events: none;
+  background: radial-gradient(circle at 11px 0, var(--c) 10.5px, transparent 11px) 0 0 / 22px 11px repeat-x; }
+#hdr .logo { width: 38px; height: 38px; border-radius: 12px; background: #fff; box-shadow: 0 1px 0 rgba(0,0,0,.08); }
+#hdr .logo.em { font-size: 22px; }
+#hdr b { font-size: 19px; font-weight: 800; letter-spacing: -.3px; }
+
+/* Recherche et catégories */
+.search { background: linear-gradient(var(--bg) 85%, rgba(0,0,0,0)); padding-top: 18px; }
+.sbox input { background: #fff; border: 1px solid var(--ring); box-shadow: var(--sh); font-size: 16px; }
+.chips { scroll-padding-left: 14px; }
+.chip { border: 1px solid var(--ring); background: #fff; font-weight: 700; }
+.chip.on { box-shadow: 0 4px 12px color-mix(in srgb, var(--c) 35%, transparent); }
+
+/* Bloc d'accueil */
+.shopinfo { padding: 18px 16px 12px; }
+.shopinfo .welcome { font-size: 20px; font-weight: 800; line-height: 1.22; letter-spacing: -.4px; margin: 0 0 12px; }
+.si-open { display: inline-flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 700; margin-bottom: 4px; }
+.si-open::before { content: ''; width: 9px; height: 9px; border-radius: 50%; background: #16a34a; box-shadow: 0 0 0 4px rgba(22, 163, 74, .18); }
+.si-open.off::before { background: #ea580c; box-shadow: 0 0 0 4px rgba(234, 88, 12, .18); }
+.si-open small { font-size: 14px; font-weight: 500; color: var(--mu); }
+.si-list { margin-top: 6px; }
+.si-row { display: flex; align-items: center; gap: 12px; padding: 11px 0; border-top: 1px solid var(--ring); font-size: 14.5px; line-height: 1.3; color: var(--tx); text-decoration: none; }
+.si-row .i { width: 20px; height: 20px; flex: none; color: var(--c); }
+.si-row span { flex: 1; min-width: 0; }
+.si-row small { display: block; color: var(--mu); font-size: 13px; }
+a.si-row { font-weight: 700; }
+
+/* Produits */
+.grid { gap: 12px; }
+.pc { border: 1px solid var(--ring); box-shadow: none; }
+.pc:active { transform: scale(.985); }
+.pimg .ph { background-color: #eef0ee; }
+.pbody { padding: 10px 12px 13px; }
+.pbody .nm { order: 1; font-size: 14.5px; font-weight: 600; color: var(--tx); line-height: 1.25; min-height: 36px; margin: 0 0 4px; }
+.pbody .pr { order: 2; font-size: 18px; font-weight: 800; letter-spacing: -.3px; color: var(--cd); }
+.pbody { display: flex; flex-direction: column; }
+.pbody .stk { order: 3; margin-top: 2px; }
+.stk { font-size: 12px; }
+.fab, .qp { right: 10px; bottom: 10px; box-shadow: 0 6px 16px rgba(15,23,42,.28); }
+.fab { width: 44px; height: 44px; min-height: 44px; }
+.qp button { width: 44px; min-height: 44px; }
+.qp b { font-size: 16px; min-width: 22px; }
+.tagout { left: 10px; top: 10px; background: #fff; color: #475569; }
+.cartbar { border-radius: 20px; padding: 12px 14px 12px 18px; box-shadow: 0 12px 30px rgba(15,23,42,.35); }
+.cartbar .cb-n { min-width: 30px; height: 30px; background: #fff; color: var(--cd); }
+
+/* Panier */
+.cl .ph { width: 68px; height: 68px; border-radius: 14px; }
+.cl .info b { font-size: 15.5px; line-height: 1.25; }
+.row .total { font-size: 22px; letter-spacing: -.4px; }
+.dpill { border: 1.5px solid var(--ring); }
+.slot { border: 1.5px solid var(--ring); font-size: 15px; }
+.slot.on { box-shadow: 0 4px 12px color-mix(in srgb, var(--c) 35%, transparent); }
+.slot small { font-size: 11.5px; }
+.ckbar { border-top: 1px solid var(--ring); box-shadow: 0 -8px 24px rgba(15,23,42,.06); }
+.ckbar button { border-radius: 16px; }
+
+/* Commandes */
+.oc .num { font-size: 20px; letter-spacing: -.3px; }
+.ready { align-items: flex-start; border-radius: 16px; line-height: 1.35; }
+.ready .i { width: 24px; height: 24px; flex: none; margin-top: 1px; }
+.tl .st.now { color: var(--cd); }
+.empty { padding: 56px 24px; }
+.empty .big { font-size: 52px; }
+
+/* Signature : visible seulement pour l'équipe connectée */
+body #mastercode-signature { display: none; }
+body:has(#hdr .who) #mastercode-signature { display: block; }
+
+button:focus-visible, input:focus-visible, a:focus-visible { outline: 3px solid color-mix(in srgb, var(--c) 55%, #fff); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+/* Signature : visible seulement pour l'équipe connectée (le bandeau .who n'existe qu'en mode pro) */
+body #mastercode-signature { display: none; }
+body:has(#hdr .who) #mastercode-signature { display: block; }
 /* Sections (Réglages, Équipe, Rayons) */
 .sec-t { display: flex; align-items: center; gap: 10px; margin: 0 0 6px; font-size: 17px; font-weight: 800; }
 .sec-t .ib { width: 34px; height: 34px; border-radius: 10px; background: var(--cl); color: var(--cd); display: grid; place-items: center; flex: none; }
@@ -1080,22 +1197,18 @@ function orderCard(o, pro, extra = '') {
   const tl = (pro || step === undefined) ? '' : `<div class="tl">${['Reçue', 'Préparation', 'Prête', 'Retirée'].map((l, i) => `<div class="st ${i <= step ? 'done' : ''} ${i === step ? 'now' : ''}"><i>${i <= step ? '✓' : ''}</i>${l}</div>`).join('')}</div>`;
   let actions = '';
   if (!pro && o.status === 'nouvelle') actions = `<button class="red sm" data-act="cancelO" data-id="${o.id}">Annuler</button>`;
-  const drv = cfg().pickupMode === 'drive';
-  const zone = cfg().driveZone;
-  const near = o.status === 'en_preparation' || o.status === 'prete';
-  const ago = o.arrived ? Math.max(0, Math.round((Date.now() - o.arrived) / 60000)) : 0;
-  return `<div class="card oc">
+return `<div class="card oc">
     <div class="oc-h"><div><span class="num">n°${o.num}</span>${pro ? ` · <b>${esc(o.name)}</b>` : ''}</div>${statusBadge(o.status)}</div>
     <div style="margin-top:10px"><span class="pill ${when.cls}">${ico('clock')}${esc(when.txt)}</span>${pro ? ` <a class="pill" href="tel:${esc(o.phone)}" style="text-decoration:none;color:inherit">${ico('phone')}${esc(o.phone)}</a>` : ''}</div>
     ${pro && o.arrived && near ? `<div class="arrv"><span class="em">🚗</span><div>Client arrivé${o.spot ? ' · ' + esc(o.spot) : ''}<small>${ago < 1 ? "à l'instant" : 'il y a ' + ago + ' min'}</small></div></div>` : ''}
     ${tl}
-    ${!pro && o.status === 'prete' && !o.arrived ? `<div class="ready">${ico('check')}${drv ? 'Votre commande est prête ! ' + (zone ? 'Rendez-vous : ' + esc(zone) + '.' : 'Rendez-vous à la zone de retrait.') + ' Touchez « Je suis arrivé » en arrivant.' : 'Votre commande est prête ! Présentez-vous en magasin.'}</div>` : ''}
-    ${!pro && o.arrived && near ? `<div class="ready">${ico('check')}Le magasin est prévenu${o.spot ? ' (' + esc(o.spot) + ')' : ''} : on vous apporte votre commande.</div>` : ''}
+    ${!pro && o.status === 'prete' && !o.arrived ? `<div class="ready">${ico('check')}<div><b>Votre commande est prête !</b><small>${drv ? (zone ? esc(zone) : 'Rendez-vous à la zone de retrait') : 'Présentez-vous en magasin'}</small></div></div>` : ''}
+    ${!pro && o.arrived && near ? `<div class="ready">${ico('check')}<div><b>Le magasin est prévenu</b><small>On vous apporte votre commande${o.spot ? ' · ' + esc(o.spot) : ''}</small></div></div>` : ''}
     ${!pro && drv && near && !o.arrived ? `<button class="block" style="margin:4px 0 8px" data-act="arrive" data-id="${o.id}">🚗 Je suis arrivé</button>` : ''}
     ${o.claimedName && o.status === 'en_preparation' ? `<div class="sub" style="margin-top:8px">Préparée par ${esc(o.claimedName)}</div>` : ''}
     <div class="oc-lines">${lines.map(l => `<div class="oc-l"><span>${l.qty > 1 ? l.qty + '× ' : ''}${esc(l.name)}</span><span class="muted">${showPicked ? (l.picked || 0) + '/' + l.qty : money(l.price * l.qty)}${l.missing ? ' ✖' : ''}</span></div>`).join('')}</div>
     <div class="oc-f"><b style="font-size:18px">${money(tot)}</b><span>${actions}</span></div>
-    ${!pro && o.status === 'en_preparation' ? '<div class="sub" style="margin-top:8px">En cours de préparation : pour modifier, contactez le magasin.</div>' : ''}
+    ${!pro && o.status === 'en_preparation' ? '<div class="sub" style="margin-top:8px">Pour modifier, contactez le magasin.</div>' : ''}
     ${extra}
   </div>`;
 }
@@ -1462,13 +1575,23 @@ function shopInfo() {
   const c = cfg();
   const names = ['dim.', 'lun.', 'mar.', 'mer.', 'jeu.', 'ven.', 'sam.'];
   const closed = String(c.closedWeekdays || '').split(',').filter(x => x !== '').map(Number).filter(n => n >= 0 && n <= 6);
-  const bits = [];
-  if (c.address) bits.push(`<span class="pill">${ico('pin')}${esc(c.address)}</span>`);
-  if (c.open && c.close) bits.push(`<span class="pill">${ico('clock')}${esc(c.open)} – ${esc(c.close)}</span>`);
-  if (closed.length) bits.push(`<span class="pill">Fermé : ${closed.map(n => names[n]).join(' ')}</span>`);
-  bits.push(`<span class="pill ok">${ico('check')}${c.pickupMode === 'drive' ? 'Drive' + (c.driveZone ? ' · ' + esc(c.driveZone) : '') : 'Retrait en magasin'}</span>`);
-  if (c.phone) bits.push(`<a class="pill" href="tel:${esc(c.phone)}" style="text-decoration:none;color:inherit">${ico('phone')}${esc(c.phone)}</a>`);
-  return `<div class="card shopinfo">${c.welcome ? `<div class="welcome">${esc(c.welcome)}</div>` : ''}<div class="si-pills">${bits.join('')}</div></div>`;
+  // Ouvert maintenant ?
+  let state = '';
+  if (c.open && c.close) {
+    const now = new Date(), min = now.getHours() * 60 + now.getMinutes();
+    const [oh, om] = c.open.split(':').map(Number), [ch, cm] = c.close.split(':').map(Number);
+    const shutToday = closed.includes(now.getDay()) || (S.settings.closed || {})[dkey(now)];
+    if (shutToday) state = `<div class="si-open off">Fermé<small>commandez pour un autre jour</small></div>`;
+    else if (min < oh * 60 + om) state = `<div class="si-open off">Fermé<small>ouvre à ${esc(c.open)}</small></div>`;
+    else if (min >= ch * 60 + cm) state = `<div class="si-open off">Fermé<small>commandez pour demain</small></div>`;
+    else state = `<div class="si-open">Ouvert<small>jusqu'à ${esc(c.close)}</small></div>`;
+  }
+  const rows = [];
+  if (c.address) rows.push(`<div class="si-row">${ico('pin')}<span>${esc(c.address)}</span></div>`);
+  if (closed.length) rows.push(`<div class="si-row">${ico('clock')}<span>Fermé : ${closed.map(n => names[n]).join(', ')}</span></div>`);
+  rows.push(`<div class="si-row">${ico('check')}<span>${c.pickupMode === 'drive' ? 'Drive' + (c.driveZone ? `<small>${esc(c.driveZone)}</small>` : '') : 'Retrait en magasin'}</span></div>`);
+  if (c.phone) rows.push(`<a class="si-row" href="tel:${esc(c.phone)}">${ico('phone')}<span>${esc(c.phone)}</span></a>`);
+  return `<div class="card shopinfo">${c.welcome ? `<div class="welcome">${esc(c.welcome)}</div>` : ''}${state}<div class="si-list">${rows.join('')}</div></div>`;
 }
 // Photo -> logo carré 128 px (PNG, transparence conservée) stocké dans les réglages
 function fileToLogo(file) {
@@ -2217,7 +2340,7 @@ input,textarea,[contenteditable="true"]{
 
 <script>
 (function(){
-  var DARK = '#1c984c';
+  var DARK = '#1c994d';
   var LIGHT = '#ffffff';
   var mq = window.matchMedia('(prefers-color-scheme: dark)');
   function apply(){
