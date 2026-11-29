@@ -1085,14 +1085,49 @@ function loadPhotos() {
     if (S.photos[c]) { applyPhoto(el, S.photos[c]); return; }
     if (S.photos[c] === undefined) {
       S.photos[c] = null;
-      R('photos/' + c).once('value').then(s => {
+      const show = v => { if (v) $$('[data-ph="' + c + '"]').forEach(e => applyPhoto(e, v)); };
+      const fetchIt = () => R('photos/' + c).once('value').then(s => {
         S.photos[c] = s.val() || false;
-        if (S.photos[c]) $$('[data-ph="' + c + '"]').forEach(e => applyPhoto(e, S.photos[c]));
+        if (!S.pro) pcSet(c, S.photos[c]);
+        show(S.photos[c]);
+      });
+      // Client : photo lue sur le téléphone si elle date de moins de 24 h. Équipe : toujours à jour.
+      if (S.pro) fetchIt();
+      else pcGet(c).then(hit => {
+        if (hit && Date.now() - hit.t < PC_TTL) { S.photos[c] = hit.v; show(hit.v); }
+        else fetchIt();
       });
     }
   });
 }
 function applyPhoto(el, url) { el.style.backgroundImage = `url(${url})`; el.textContent = ''; }
+function pcDb() {
+  if (!_pcdb) _pcdb = new Promise(res => {
+    try {
+      const rq = indexedDB.open('drive-photos', 1);
+      rq.onupgradeneeded = () => rq.result.createObjectStore('p');
+      rq.onsuccess = () => res(rq.result);
+      rq.onerror = () => res(null);
+    } catch (e) { res(null); }
+  });
+  return _pcdb;
+}
+let _pcdb = null;
+const PC_TTL = 24 * 3600 * 1000; // une photo est relue au plus une fois par jour
+function pcGet(code) {
+  return pcDb().then(db => !db ? null : new Promise(res => {
+    try {
+      const rq = db.transaction('p').objectStore('p').get(code);
+      rq.onsuccess = () => res(rq.result || null);
+      rq.onerror = () => res(null);
+    } catch (e) { res(null); }
+  }));
+}
+function pcSet(code, v) {
+  pcDb().then(db => {
+    try { if (db) db.transaction('p', 'readwrite').objectStore('p').put({ v, t: Date.now() }, code); } catch (e) {}
+  });
+}
 
 function statusBadge(s) { return `<span class="badge b-${s}">${STATUS[s] || s}</span>`; }
 function fmtSlot(o) {
