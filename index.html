@@ -582,6 +582,14 @@ const CONFIG = {
     phone: ''
   }
 };
+// Chaque client a son propre espace de stockage sur le téléphone : plusieurs boutiques peuvent partager le même domaine github.io
+(function () {
+  const ns = k => String(k).startsWith('drive.') ? 'drive.' + CONFIG.firebase.projectId + '.' + String(k).slice(6) : k;
+  const P = Storage.prototype, get = P.getItem, set = P.setItem, del = P.removeItem;
+  P.getItem = function (k) { return get.call(this, ns(k)); };
+  P.setItem = function (k, v) { return set.call(this, ns(k), v); };
+  P.removeItem = function (k) { return del.call(this, ns(k)); };
+})();
 
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -1209,7 +1217,7 @@ function applyPhoto(el, url) { el.style.backgroundImage = `url(${url})`; el.text
 function pcDb() {
   if (!_pcdb) _pcdb = new Promise(res => {
     try {
-      const rq = indexedDB.open('drive-photos', 1);
+      const rq = indexedDB.open('drive-photos-' + CONFIG.firebase.projectId, 1);
       rq.onupgradeneeded = () => rq.result.createObjectStore('p');
       rq.onsuccess = () => res(rq.result);
       rq.onerror = () => res(null);
