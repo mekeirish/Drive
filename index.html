@@ -1182,7 +1182,7 @@ function viewCart() {
     <h3>Vos coordonnées</h3>
     <label style="margin-top:0">Nom</label><input id="co-name" value="${esc(localStorage.getItem('drive.name') || '')}" autocomplete="name">
     <label>Téléphone</label><input id="co-phone" type="tel" inputmode="tel" value="${esc(localStorage.getItem('drive.phone') || '')}" autocomplete="tel">
-    <div class="muted" style="margin-top:12px">${cfg().pickupMode === 'drive' ? 'Paiement au retrait, directement à votre véhicule.' : 'Paiement en magasin, au retrait de votre commande.'}</div>
+    <div class="muted" style="margin-top:12px">${cfg().pickupMode === 'drive' ? 'Paiement au retrait, à votre véhicule.' : 'Paiement en magasin, au retrait.'}</div>
   </div>
   <div class="ckbar"><div><small>Total</small><b>${money(t)}</b></div><button data-act="order">${S.co.time ? 'Commander' : 'Choisir un créneau'}</button></div>`;
 }
@@ -1197,6 +1197,10 @@ function orderCard(o, pro, extra = '') {
   const tl = (pro || step === undefined) ? '' : `<div class="tl">${['Reçue', 'Préparation', 'Prête', 'Retirée'].map((l, i) => `<div class="st ${i <= step ? 'done' : ''} ${i === step ? 'now' : ''}"><i>${i <= step ? '✓' : ''}</i>${l}</div>`).join('')}</div>`;
   let actions = '';
   if (!pro && o.status === 'nouvelle') actions = `<button class="red sm" data-act="cancelO" data-id="${o.id}">Annuler</button>`;
+  const drv = cfg().pickupMode === 'drive';
+  const zone = cfg().driveZone;
+  const near = o.status === 'en_preparation' || o.status === 'prete';
+  const ago = o.arrived ? Math.max(0, Math.round((Date.now() - o.arrived) / 60000)) : 0;
 return `<div class="card oc">
     <div class="oc-h"><div><span class="num">n°${o.num}</span>${pro ? ` · <b>${esc(o.name)}</b>` : ''}</div>${statusBadge(o.status)}</div>
     <div style="margin-top:10px"><span class="pill ${when.cls}">${ico('clock')}${esc(when.txt)}</span>${pro ? ` <a class="pill" href="tel:${esc(o.phone)}" style="text-decoration:none;color:inherit">${ico('phone')}${esc(o.phone)}</a>` : ''}</div>
