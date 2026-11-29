@@ -1346,6 +1346,7 @@ return `<div class="card oc">
     <div style="margin-top:10px"><span class="pill ${when.cls}">${ico('clock')}${esc(when.txt)}</span>${pro ? ` <a class="pill" href="tel:${esc(o.phone)}" style="text-decoration:none;color:inherit">${ico('phone')}${esc(o.phone)}</a>` : ''}</div>
     ${pro && o.arrived && near ? `<div class="arrv"><span class="em">🚗</span><div>Client arrivé${o.spot ? ' · ' + esc(o.spot) : ''}<small>${ago < 1 ? "à l'instant" : 'il y a ' + ago + ' min'}</small></div></div>` : ''}
     ${tl}
+    ${!pro && pushOk() && live && !o.push && Notification.permission !== 'denied' ? `<button class="sec sm" style="margin:4px 0 8px" data-act="pushYes" data-id="${o.id}">🔔 Être prévenu quand c'est prêt</button>` : ''}
     ${!pro && o.status === 'prete' && !o.arrived ? `<div class="ready">${ico('check')}<div><b>Votre commande est prête !</b><small>${drv ? (zone ? esc(zone) : 'Rendez-vous à la zone de retrait') : 'Présentez-vous en magasin'}</small></div></div>` : ''}
     ${!pro && o.arrived && near ? `<div class="ready">${ico('check')}<div><b>Le magasin est prévenu</b><small>On vous apporte votre commande${o.spot ? ' · ' + esc(o.spot) : ''}</small></div></div>` : ''}
     ${!pro && drv && near && !o.arrived ? `<button class="block" style="margin:4px 0 8px" data-act="arrive" data-id="${o.id}">🚗 Je suis arrivé</button>` : ''}
