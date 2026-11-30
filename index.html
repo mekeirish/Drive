@@ -249,6 +249,15 @@ body .oc:has(.b-nouvelle) > button[data-act="pick"]::before { content: '+'; font
   body .who { font-size: 0; gap: 0; }
   body .who .av { font-size: 14px; }
 }
+#dlg { position: fixed; inset: 0; z-index: 70; display: flex; align-items: flex-end; justify-content: center; background: rgba(15,23,42,.5); -webkit-backdrop-filter: blur(2px); backdrop-filter: blur(2px); animation: fade .15s; }
+#dlg .box { background: #fff; width: 100%; max-width: 600px; border-radius: 18px 18px 0 0; padding: 8px 18px calc(18px + env(safe-area-inset-bottom)); box-shadow: 0 -8px 30px rgba(0,0,0,.18); animation: sheet .25s cubic-bezier(.2,.8,.2,1); }
+#dlg .box::before { content: ''; display: block; width: 40px; height: 5px; border-radius: 99px; background: #d1d5db; margin: 4px auto 12px; }
+#dlg h3 { margin: 0 0 6px; font-size: 20px; line-height: 1.25; }
+#dlg .sub { color: var(--mu); font-size: 15px; line-height: 1.4; }
+#dlg input { margin-bottom: 2px; }
+#dlg .btns { display: grid; gap: 8px; margin-top: 16px; }
+@media (min-width: 640px) { #dlg { align-items: center; } #dlg .box { border-radius: 18px; max-width: 420px; } #dlg .box::before { display: none; } }
+@keyframes fade { from { opacity: 0; } to { opacity: 1; } }
 #hdr .bell { width: 36px; padding: 0; flex: none; display: inline-flex; align-items: center; justify-content: center; }
 #hdr .bell .i { width: 18px; height: 18px; }
 #hdr .bell:not(.on) { opacity: .75; }
@@ -649,6 +658,47 @@ function toast(msg, type = '') {
   el.textContent = msg;
   $('#toast').appendChild(el);
   setTimeout(() => el.remove(), 2800);
+}
+// Fenêtres de confirmation et de saisie dans le style de l'application.
+// Elles remplacent confirm() et prompt() du navigateur, et s'affichent par-dessus une feuille déjà ouverte.
+function dlg(html, onReady) {
+  return new Promise(res => {
+    const el = document.createElement('div');
+    el.id = 'dlg';
+    el.innerHTML = `<div class="box" role="dialog" aria-modal="true">${html}</div>`;
+    let done = false;
+    const key = e => { if (e.key === 'Escape') { e.stopPropagation(); close(null); } };
+    const close = v => { if (done) return; done = true; document.removeEventListener('keydown', key, true); el.remove(); res(v); };
+    el.addEventListener('click', e => { if (e.target === el) close(null); });
+    document.addEventListener('keydown', key, true);
+    document.body.appendChild(el);
+    onReady(el, close);
+  });
+}
+// Confirmation : renvoie true / false
+function askConfirm({ title, text = '', ok = 'Confirmer', cancel = 'Annuler', danger = false }) {
+  return dlg(`<h3>${esc(title)}</h3>${text ? `<div class="sub">${esc(text)}</div>` : ''}
+    <div class="btns"><button data-d="ok" class="block ${danger ? 'red' : ''}">${esc(ok)}</button><button data-d="no" class="sec block">${esc(cancel)}</button></div>`,
+    (el, close) => {
+      el.querySelector('[data-d=ok]').onclick = () => close(true);
+      el.querySelector('[data-d=no]').onclick = () => close(false);
+      el.querySelector('[data-d=no]').focus();   // action sensible : le focus reste sur « annuler »
+    }).then(v => v === true);
+}
+// Saisie : renvoie le texte saisi, ou null si annulé
+function askInput({ title, label = '', value = '', ok = 'Enregistrer', type = 'text' }) {
+  const num = type === 'number';
+  return dlg(`<h3>${esc(title)}</h3>
+    <label for="dlg-in">${esc(label)}</label>
+    <input id="dlg-in" type="${type}" ${num ? 'inputmode="numeric" min="0"' : 'maxlength="60"'} value="${esc(value)}" autocomplete="off">
+    <div class="btns"><button data-d="ok" class="block">${esc(ok)}</button><button data-d="no" class="sec block">Annuler</button></div>`,
+    (el, close) => {
+      const i = el.querySelector('#dlg-in');
+      el.querySelector('[data-d=ok]').onclick = () => close(i.value);
+      el.querySelector('[data-d=no]').onclick = () => close(null);
+      i.addEventListener('keydown', e => { if (e.key === 'Enter') close(i.value); });
+      setTimeout(() => { i.focus(); i.select(); }, 60);
+    });
 }
 
 function openModal(html, onScan) {
@@ -2103,7 +2153,8 @@ const ACT = {
   slot: d => { S.co.time = d.v; renderSoon(); },
   order: () => submitOrder(),
   cancelO: async d => {
-    if (!confirm('Annuler cette commande ?')) return;
+    const ok0 = await askConfirm({ title: 'Annuler cette commande ?', text: S.pro ? 'Les articles déjà prélevés seront remis en stock.' : 'Cette action est définitive.', ok: 'Oui, annuler', cancel: 'Non, garder', danger: true });
+    if (!ok0) return;
     const ok = await cancelOrder(d.id, S.pro ? S.pro.name : 'client');
     toast(ok ? 'Commande annulée (stock remis à jour)' : 'Annulation impossible', ok ? 'ok' : 'err');
   },
@@ -2121,24 +2172,30 @@ const ACT = {
   saveP: () => saveProduct(),
   printP: d => printLabels([{ title: ($('#pf-name').value || 'Produit') + ' · ' + money($('#pf-price').value), code: d.c }]),
   delP: async d => {
-    if (!confirm('Supprimer ce produit définitivement ?')) return;
+    if (!await askConfirm({ title: 'Supprimer ce produit ?', text: 'Il sera retiré du catalogue et de la boutique. Cette action est définitive.', ok: 'Supprimer', cancel: 'Conserver', danger: true })) return;
     await R('products/' + d.c).remove(); await R('photos/' + d.c).remove(); closeModal(); toast('Supprimé', 'ok');
   },
   addLoc: () => addLocation(),
-  renLoc: async d => { const n = prompt('Nouveau nom', S.locations[d.c].label); if (n && n.trim()) await R('locations/' + d.c + '/label').set(n.trim()); },
+  renLoc: async d => {
+    const n = await askInput({ title: "Renommer l'emplacement", label: 'Nouveau nom', value: S.locations[d.c].label });
+    if (n && n.trim()) await R('locations/' + d.c + '/label').set(n.trim());
+  },
   delLoc: async d => {
     if (Object.values(S.products).some(p => p.loc === d.c)) return toast('Des produits sont rangés ici', 'err');
-    if (confirm('Supprimer cet emplacement ?')) await R('locations/' + d.c).remove();
+    if (await askConfirm({ title: 'Supprimer cet emplacement ?', text: "Aucun produit n'y est rangé.", ok: 'Supprimer', cancel: 'Conserver', danger: true })) await R('locations/' + d.c).remove();
   },
   printLoc: d => printLabels([{ title: S.locations[d.c].label, code: d.c }]),
   printAllLoc: () => printLabels(Object.entries(S.locations).sort((a, b) => a[1].label.localeCompare(b[1].label, 'fr', { numeric: true })).map(([c, l]) => ({ title: l.label, code: c }))),
   reception: async d => {
-    const n = parseInt(prompt('Quantité reçue pour ' + S.products[d.c].name + ' ?', '0') || '0', 10);
+    const v = await askInput({ title: 'Réception de stock', label: 'Quantité reçue pour ' + S.products[d.c].name, type: 'number', ok: 'Ajouter au stock' });
+    const n = parseInt(v || '0', 10);
     if (n > 0) { await adjustStock(d.c, n, 'reception'); toast('Stock mis à jour', 'ok'); }
   },
   saveSettings: () => saveSettings(),
   addStaff: () => addStaff(),
-  delStaff: async d => { if (confirm('Retirer cet accès ?')) await R('staff/' + d.v).remove(); },
+  delStaff: async d => {
+    if (await askConfirm({ title: 'Retirer cet accès ?', text: "Cette personne ne pourra plus se connecter à l'espace équipe.", ok: 'Retirer', cancel: 'Conserver', danger: true })) await R('staff/' + d.v).remove();
+  },
   addClosed: async () => { const v = $('#st-cd').value; if (v) await R('settings/closed/' + v).set(true); },
   delClosed: async d => { await R('settings/closed/' + d.v).remove(); }
 };
