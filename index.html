@@ -605,6 +605,51 @@ const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const pad = n => String(n).padStart(2, '0');
 const money = n => (Number(n) || 0).toFixed(2).replace('.', ',') + ' ' + CONFIG.currency;
+// Compte préparateur dont le gérant a masqué les prix et les montants
+function hideMoney() { return !!(S.pro && S.pro.role !== 'manager' && S.pro.money === false); }
+
+// ----- Badge code-barres -----
+// Le badge est un code de 30 chiffres. Il sert de mot de passe à un compte dont l'e-mail est calculé à partir du code :
+// scanner le badge = se connecter, sans saisir d'e-mail ni de mot de passe.
+const BADGE_RE = /^\d{30}$/;
+function badgeNew() {
+  let s = '';
+  while (s.length < 30) { for (const b of crypto.getRandomValues(new Uint8Array(40))) { if (b < 250 && s.length < 30) s += b % 10; } }
+  return s;
+}
+async function badgeEmail(code) {
+  const h = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('badge:' + code));
+  return 'b' + [...new Uint8Array(h)].map(x => x.toString(16).padStart(2, '0')).join('').slice(0, 24) + '@badge.drive';
+}
+async function badgeLogin(code) {
+  try { await firebase.auth().signInWithEmailAndPassword(await badgeEmail(code), code); closeModal(); }
+  catch (e) { toast('Badge non reconnu', 'err'); }
+}
+// Code 128 (jeu C : deux chiffres par symbole) — 30 chiffres = 15 symboles
+const C128 = '212222 222122 222221 121223 121322 131222 122213 122312 132212 221213 221312 231212 112232 122132 122231 113222 123122 123221 223211 221132 221231 213212 223112 312131 311222 321122 321221 312212 322112 322211 212123 212321 232121 111323 131123 131321 112313 132113 132311 211313 231113 231311 112133 112331 132131 113123 113321 133121 313121 211331 231131 213113 213311 213131 311123 311321 331121 312113 312311 332111 314111 221411 431111 111224 111422 121124 121421 141122 141221 112214 112412 122114 122411 142112 142211 241211 221114 413111 241112 134111 111242 121142 121241 114212 124112 124211 411212 421112 421211 212141 214121 412121 111143 111341 131141 114113 114311 411113 411311 113141 114131 311141 411131 211412 211214 211232 2331112'.split(' ');
+function code128Svg(code, height = 70) {
+  const v = [105];
+  for (let i = 0; i < code.length; i += 2) v.push(+code.slice(i, i + 2));
+  v.push(v.reduce((a, x, i) => a + (i ? x * i : x), 0) % 103, 106);
+  let x = 10, bars = '';
+  for (const n of v) {
+    const w = C128[n];
+    for (let i = 0; i < w.length; i++) { const k = +w[i]; if (i % 2 === 0) bars += `<rect x="${x}" y="0" width="${k}" height="${height}"/>`; x += k; }
+  }
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${x + 10} ${height}" style="width:100%;height:auto;max-height:${height + 20}px;background:#fff" shape-rendering="crispEdges" role="img" aria-label="Badge ${esc(code)}"><rect width="100%" height="100%" fill="#fff"/><g fill="#000">${bars}</g></svg>`;
+}
+function badgeSheet(uid) {
+  const s = S.staff[uid]; if (!s || !s.badge) return;
+  openModal(`<div class="sheet-h"><h3 style="margin:0;font-size:20px">Badge de ${esc(s.name || '')}</h3><button class="sec sm" data-act="closeModal" aria-label="Fermer">${ico('x')}</button></div>
+    <div class="card" style="box-shadow:none;border:1px solid var(--bd);padding:14px;margin:12px 0;text-align:center"><b>${esc(s.name || '')}</b><div style="margin-top:8px">${code128Svg(s.badge)}</div></div>
+    <div class="sub">Scannez ce code depuis « Espace équipe » (ou n'importe où dans l'appli) pour vous connecter. Gardez-le privé : il remplace le mot de passe.</div>
+    <div class="sheet-f"><button data-act="badgePrint" data-v="${uid}">Imprimer le badge</button></div>`);
+}
+function badgePrint(uid) {
+  const s = S.staff[uid]; if (!s || !s.badge) return;
+  $('#printArea').innerHTML = `<div class="lbl" style="grid-column:span 2;padding:12px"><b style="font-size:18px;margin-bottom:8px">${esc(s.name || '')}</b>${code128Svg(s.badge, 90)}</div>`;
+  setTimeout(() => window.print(), 150);
+}
 const cleanCode = s => String(s || '').trim().replace(/[.#$\[\]\/\s]/g, '');
 const dkey = d => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
 const jparse = (s, d) => { try { return JSON.parse(s) ?? d; } catch (e) { return d; } };
@@ -906,6 +951,7 @@ function handleScan(raw) {
   if (!code) return;
   const h = S.scanModal || S.scanView;
   if (h) h(code);
+  else if (!S.pro && BADGE_RE.test(code)) badgeLogin(code);
 }
 // Champ de saisie manuelle (secours / test sans liseuse)
 function scanInputHtml(ph = 'Scanner ou saisir un code…') {
@@ -1409,8 +1455,8 @@ return `<div class="card oc">
     ${!pro && o.arrived && near ? `<div class="ready">${ico('check')}<div><b>Le magasin est prévenu</b><small>On vous apporte votre commande${o.spot ? ' · ' + esc(o.spot) : ''}</small></div></div>` : ''}
     ${!pro && drv && near && !o.arrived ? `<button class="block" style="margin:4px 0 8px" data-act="arrive" data-id="${o.id}">🚗 Je suis arrivé</button>` : ''}
     ${o.claimedName && o.status === 'en_preparation' ? `<div class="sub" style="margin-top:8px">Préparée par ${esc(o.claimedName)}</div>` : ''}
-    <div class="oc-lines">${lines.map(l => `<div class="oc-l"><span>${l.qty > 1 ? l.qty + '× ' : ''}${esc(l.name)}</span><span class="muted">${showPicked ? (l.picked || 0) + '/' + l.qty : money(l.price * l.qty)}${l.missing ? ' ✖' : ''}</span></div>`).join('')}</div>
-    <div class="oc-f"><b style="font-size:18px">${money(tot)}</b><span>${actions}</span></div>
+    <div class="oc-lines">${lines.map(l => `<div class="oc-l"><span>${l.qty > 1 ? l.qty + '× ' : ''}${esc(l.name)}</span><span class="muted">${showPicked ? (l.picked || 0) + '/' + l.qty : hideMoney() ? '× ' + l.qty : money(l.price * l.qty)}${l.missing ? ' ✖' : ''}</span></div>`).join('')}</div>
+    <div class="oc-f"><b style="font-size:18px">${hideMoney() ? '' : money(tot)}</b><span>${actions}</span></div>
     ${!pro && o.status === 'en_preparation' ? '<div class="sub" style="margin-top:8px">Pour modifier, contactez le magasin.</div>' : ''}
     ${extra}
   </div>`;
@@ -1427,7 +1473,8 @@ function openLogin() {
     <label>E-mail</label><input id="lg-email" type="email" autocomplete="username" value="${esc(localStorage.getItem('drive.email') || '')}">
     <label>Mot de passe</label><input id="lg-pin" type="password" autocomplete="current-password">
     <button class="block" style="margin-top:12px" data-act="doLogin">Entrer</button>
-    <button class="sec block" style="margin-top:8px" data-act="closeModal">Annuler</button>`);
+    <div class="sub" style="margin:16px 0 6px">Ou scannez votre badge</div>${scanInputHtml('Code du badge')}
+    <button class="sec block" style="margin-top:12px" data-act="closeModal">Annuler</button>`, code => { if (BADGE_RE.test(code)) badgeLogin(code); });
 }
 async function doLogin() {
   const email = $('#lg-email').value.trim(), pw = $('#lg-pin').value;
@@ -1737,25 +1784,38 @@ function viewTeam() {
   return `<div class="pagehead"><h2>Équipe</h2><span class="sub">${list.length} compte${list.length > 1 ? 's' : ''}</span></div>
   <div class="card"><div class="sec-t"><span class="ib">${ico('plus')}</span>Ajouter un compte</div>
     <label>Prénom</label><input id="tm-name" autocomplete="off">
-    <label>E-mail</label><input id="tm-email" type="email" inputmode="email" autocomplete="off" autocapitalize="none">
-    <label>Mot de passe (6 caractères minimum)</label><input id="tm-pw" type="text" autocomplete="off" autocapitalize="none">
-    <label>Rôle</label><select id="tm-role"><option value="picker">Préparateur</option><option value="manager">Gérant</option></select>
+    <label>Rôle</label><select id="tm-role" onchange="$('#tm-moneyrow').style.display = this.value === 'manager' ? 'none' : ''"><option value="picker">Préparateur</option><option value="manager">Gérant</option></select>
+    <label class="sw" id="tm-moneyrow">Voir les prix et les montants<input type="checkbox" id="tm-money" checked></label>
+    <label>Connexion</label><select id="tm-auth" onchange="$('#tm-mail').style.display = this.value === 'email' ? '' : 'none'"><option value="badge">Badge code-barres</option><option value="email">E-mail et mot de passe</option></select>
+    <div id="tm-mail" style="display:none">
+      <label>E-mail</label><input id="tm-email" type="email" inputmode="email" autocomplete="off" autocapitalize="none">
+      <label>Mot de passe (6 caractères minimum)</label><input id="tm-pw" type="text" autocomplete="off" autocapitalize="none">
+    </div>
     <button class="block" style="margin-top:14px" data-act="addStaff">Créer le compte</button></div>
-  ${list.map(([uid, s]) => `<div class="tm"><div class="av2">${esc((s.name || '?').charAt(0).toUpperCase())}</div>
-    <div class="info"><b>${esc(s.name || '')}</b><div class="sub">${esc(s.email || '')}</div><span class="pill ${s.role === 'manager' ? 'mg' : ''}">${s.role === 'manager' ? 'Gérant' : 'Préparateur'}</span></div>
-    ${uid === S.pro.uid ? '<span class="sub">Vous</span>' : `<button class="sec sm red-t" data-act="delStaff" data-v="${uid}">Retirer</button>`}</div>`).join('')}`;
+  ${list.map(([uid, s]) => `<div class="tm" style="flex-wrap:wrap"><div class="av2">${esc((s.name || '?').charAt(0).toUpperCase())}</div>
+    <div class="info"><b>${esc(s.name || '')}</b><div class="sub">${s.badge ? 'Badge code-barres' : esc(s.email || '')}</div><div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:4px"><span class="pill ${s.role === 'manager' ? 'mg' : ''}" style="margin:0">${s.role === 'manager' ? 'Gérant' : 'Préparateur'}</span>${s.role !== 'manager' && s.money === false ? '<span class="pill" style="margin:0">Prix masqués</span>' : ''}</div></div>
+    ${uid === S.pro.uid ? '<span class="sub">Vous</span>' : `<button class="sec sm red-t" data-act="delStaff" data-v="${uid}">Retirer</button>`}
+    ${s.badge || s.role !== 'manager' ? `<div style="flex-basis:100%;display:flex;gap:8px;padding-left:58px">${s.badge ? `<button class="sec sm" data-act="badgeShow" data-v="${uid}">Badge</button>` : ''}${s.role !== 'manager' ? `<button class="sec sm" data-act="tmMoney" data-v="${uid}">${s.money === false ? 'Afficher les prix' : 'Masquer les prix'}</button>` : ''}</div>` : ''}</div>`).join('')}`;
 }
 async function addStaff() {
-  const name = $('#tm-name').value.trim(), email = $('#tm-email').value.trim(), pw = $('#tm-pw').value, role = $('#tm-role').value;
-  if (!name || !email || pw.length < 6) return toast('Prénom, e-mail et mot de passe (6+) requis', 'err');
+  const name = $('#tm-name').value.trim(), role = $('#tm-role').value, badge = $('#tm-auth').value === 'badge';
+  const money = role === 'manager' ? true : $('#tm-money').checked;
+  let email, pw, code = null;
+  if (badge) { code = badgeNew(); email = await badgeEmail(code); pw = code; }
+  else { email = $('#tm-email').value.trim(); pw = $('#tm-pw').value; }
+  if (!name || !email || pw.length < 6) return toast(badge ? 'Prénom requis' : 'Prénom, e-mail et mot de passe (6+) requis', 'err');
   let app2;
   try {
     app2 = firebase.initializeApp(CONFIG.firebase, 'sec' + Date.now());
     const cred = await app2.auth().createUserWithEmailAndPassword(email, pw);
-    await R('staff/' + cred.user.uid).set({ role, name, email });
+    const rec = { role, name, email };
+    if (!money) rec.money = false;
+    if (code) rec.badge = code;
+    await R('staff/' + cred.user.uid).set(rec);
     await app2.auth().signOut();
     toast('Compte créé : ' + name, 'ok');
-    ['tm-name', 'tm-email', 'tm-pw'].forEach(i => $('#' + i).value = '');
+    ['tm-name', 'tm-email', 'tm-pw'].forEach(i => { const el = $('#' + i); if (el) el.value = ''; });
+    if (code) setTimeout(() => badgeSheet(cred.user.uid), 400);
   } catch (e) { toast('Erreur : ' + e.message, 'err'); }
   finally { if (app2) app2.delete(); }
 }
@@ -2278,6 +2338,14 @@ ACT.pushYes = async d => {
   toast(ok ? 'Vous serez prévenu ✔' : 'Notifications non activées', ok ? 'ok' : 'warn');
 };
 ACT.pushNo = () => { closeModal(); localStorage.setItem('drive.pushNo', String(Date.now())); };
+// Équipe : afficher / imprimer un badge, masquer ou afficher les prix d'un préparateur
+ACT.badgeShow = d => badgeSheet(d.v);
+ACT.badgePrint = d => badgePrint(d.v);
+ACT.tmMoney = async d => {
+  const s = S.staff[d.v]; if (!s || s.role === 'manager') return;
+  try { await R('staff/' + d.v + '/money').set(s.money === false ? true : false); toast(s.money === false ? 'Prix visibles' : 'Prix masqués', 'ok'); }
+  catch (e) { toast('Erreur : ' + e.message, 'err'); }
+};
 ACT.clearDemo = () => clearDemo();
 // Test sans liseuse : simule la lecture du code du produit en cours (visible seulement sur les produits d'exemple)
 ACT.simScan = d => handleScan(d.c);
@@ -2382,7 +2450,7 @@ async function ensureFirebase() {
           <button class="block" style="margin-top:10px" data-act="closeModal">Fermer</button>`);
         return;
       }
-      S.pro = { role: st.role, name: st.name || u.email, uid: u.uid };
+      S.pro = { role: st.role, name: st.name || u.email, uid: u.uid, money: st.money !== false };
       S.mode = 'pro'; S.view = 'picking';
       listenPro();
     } else {
