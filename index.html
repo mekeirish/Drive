@@ -258,6 +258,21 @@ body .oc:has(.b-nouvelle) > button[data-act="pick"]::before { content: '+'; font
 #dlg .btns { display: grid; gap: 8px; margin-top: 16px; }
 @media (min-width: 640px) { #dlg { align-items: center; } #dlg .box { border-radius: 18px; max-width: 420px; } #dlg .box::before { display: none; } }
 @keyframes fade { from { opacity: 0; } to { opacity: 1; } }
+/* Les cartes hors de l'écran ne sont ni calculées ni dessinées : défilement fluide même avec des centaines d'éléments */
+#view .pc { content-visibility: auto; contain-intrinsic-size: auto 250px; }
+#view .oc { content-visibility: auto; contain-intrinsic-size: auto 220px; }
+#view .pr-row { content-visibility: auto; contain-intrinsic-size: auto 76px; }
+
+/* Petits écrans (320 px) : les champs d'heure ne débordent plus des grilles à 2 colonnes */
+.fg2 > * { min-width: 0; }
+.fg2 input { min-width: 0; }
+/* Stock sur petit écran : le nom garde toute la largeur, quantité et bouton passent dessous */
+@media (max-width: 400px) {
+  .pr-row:has(> button) { flex-wrap: wrap; row-gap: 10px; }
+  .pr-row:has(> button) .info { flex: 1 1 calc(100% - 70px); }
+  .pr-row:has(> button) .sb { margin-left: 70px; }
+  .pr-row:has(> button) > button { margin-left: auto; }
+}
 #hdr .bell { width: 36px; padding: 0; flex: none; display: inline-flex; align-items: center; justify-content: center; }
 #hdr .bell .i { width: 18px; height: 18px; }
 #hdr .bell:not(.on) { opacity: .75; }
@@ -881,7 +896,12 @@ const S = {
 };
 // Notifications : adresse du Worker + clé publique VAPID (voir la fiche client). Vide = notifications désactivées.
 const PUSH = { url: 'https://drive-worker.mmm1747lb.workers.dev', key: 'BDcdehyxrh97OxdhJS3qQv_PEy8Phlw7Twhq0F_0WwRCJrmdLUz6fGfgNlWzlaTzdWVhrqCMyMLwoka8-xMtLYA' };
-const cfg = () => Object.assign({}, CONFIG.defaults, S.settings);
+// Réglages fusionnés, recalculés seulement quand Firebase envoie de nouveaux réglages
+let _cfgFor = null, _cfgVal = null;
+const cfg = () => {
+  if (_cfgFor !== S.settings) { _cfgFor = S.settings; _cfgVal = Object.assign({}, CONFIG.defaults, S.settings); }
+  return _cfgVal;
+};
 const shopName = () => S.settings.shopName || CONFIG.shopName;
 const saveCart = () => localStorage.setItem('drive.cart', JSON.stringify(S.cart));
 const saveMyOrders = () => localStorage.setItem('drive.orders', JSON.stringify(S.myOrders));
@@ -1287,29 +1307,65 @@ function nextDates() {
   return out;
 }
 
-function phHtml(code, cls = '') { return `<div class="ph ${cls}" data-ph="${code}">🛒</div>`; }
+// La photo est posée directement si elle est déjà connue (pas d'icône 🛒 qui clignote)
+function phHtml(code, cls = '') {
+  const v = S.photos[code];
+  return v ? `<div class="ph ${cls}" data-ph="${code}" style="background-image:url(${phUrl(v)})"></div>`
+    : `<div class="ph ${cls}" data-ph="${code}">🛒</div>`;
+}
 function loadPhotos() {
+  // Les photos sont chargées quand elles approchent de l'écran, pas toutes d'un coup
+  const io = phObserver();
+  if (io) io.disconnect();
   $$('[data-ph]').forEach(el => {
     const c = el.dataset.ph;
-    if (S.photos[c]) { applyPhoto(el, S.photos[c]); return; }
-    if (S.photos[c] === undefined) {
-      S.photos[c] = null;
-      const show = v => { if (v) $$('[data-ph="' + c + '"]').forEach(e => applyPhoto(e, v)); };
-      const fetchIt = () => R('photos/' + c).once('value').then(s => {
-        S.photos[c] = s.val() || false;
-        if (!S.pro) pcSet(c, S.photos[c]);
-        show(S.photos[c]);
-      });
-      // Client : photo lue sur le téléphone si elle date de moins de 24 h. Équipe : toujours à jour.
-      if (S.pro) fetchIt();
-      else pcGet(c).then(hit => {
-        if (hit && Date.now() - hit.t < PC_TTL) { S.photos[c] = hit.v; show(hit.v); }
-        else fetchIt();
-      });
-    }
+    if (S.photos[c]) { if (!el.style.backgroundImage) applyPhoto(el, S.photos[c]); return; }
+    if (S.photos[c] === undefined) { if (io) io.observe(el); else phFetch(c); }
   });
 }
-function applyPhoto(el, url) { el.style.backgroundImage = `url(${url})`; el.textContent = ''; }
+// Photo base64 -> adresse courte « blob: » créée une seule fois.
+// Le navigateur garde l'image décodée : plus de gros texte à relire à chaque mise à jour.
+const PH_URL = new Map();
+function phUrl(v) {
+  if (!v || typeof v !== 'string' || !v.startsWith('data:') || v.indexOf(';base64,') < 0) return v;
+  let u = PH_URL.get(v);
+  if (!u) {
+    try {
+      const i = v.indexOf(','), bin = atob(v.slice(i + 1)), a = new Uint8Array(bin.length);
+      for (let k = 0; k < bin.length; k++) a[k] = bin.charCodeAt(k);
+      u = URL.createObjectURL(new Blob([a], { type: v.slice(5, v.indexOf(';')) }));
+    } catch (e) { u = v; }
+    PH_URL.set(v, u);
+  }
+  return u;
+}
+// Récupère une photo (téléphone du client d'abord, sinon Firebase)
+function phFetch(c) {
+  if (S.photos[c] !== undefined) return;
+  S.photos[c] = null;
+  const show = v => { if (v) $$('[data-ph="' + c + '"]').forEach(e => applyPhoto(e, v)); };
+  const fetchIt = () => R('photos/' + c).once('value').then(s => {
+    S.photos[c] = s.val() || false;
+    if (!S.pro) pcSet(c, S.photos[c]);
+    show(S.photos[c]);
+  }, () => { S.photos[c] = undefined; });
+  // Client : photo lue sur le téléphone si elle date de moins de 24 h. Équipe : toujours à jour.
+  if (S.pro) fetchIt();
+  else pcGet(c).then(hit => {
+    if (hit && Date.now() - hit.t < PC_TTL) { S.photos[c] = hit.v; show(hit.v); }
+    else fetchIt();
+  });
+}
+let _phIO = null;
+function phObserver() {
+  if (!_phIO && 'IntersectionObserver' in window) {
+    _phIO = new IntersectionObserver(list => list.forEach(e => {
+      if (e.isIntersecting) { _phIO.unobserve(e.target); phFetch(e.target.dataset.ph); }
+    }), { rootMargin: '600px 0px' });
+  }
+  return _phIO;
+}
+function applyPhoto(el, url) { el.style.backgroundImage = `url(${phUrl(url)})`; el.textContent = ''; }
 function pcDb() {
   if (!_pcdb) _pcdb = new Promise(res => {
     try {
@@ -1365,7 +1421,7 @@ function viewShop() {
   const cats = [...new Set(Object.values(S.products).filter(p => p.active !== false && p.category).map(p => p.category))].sort();
   let list = Object.entries(S.products).filter(([c, p]) => p.active !== false)
     .filter(([c, p]) => (!q || p.name.toLowerCase().includes(q)) && (!S.cat || p.category === S.cat))
-    .sort((a, b) => (isOut(a[1]) - isOut(b[1])) || a[1].name.localeCompare(b[1].name));
+    .sort((a, b) => (isOut(a[1]) - isOut(b[1])) || COLL.compare(a[1].name, b[1].name));
   const total = list.length;
   list = list.slice(0, S.shown);
   if (!S.loaded) return `<div class="search"><div class="sk" style="height:48px;border-radius:99px"></div></div><div class="grid">${'<div class="sk" style="height:230px"></div>'.repeat(6)}</div>`;
@@ -1394,6 +1450,8 @@ function cartTotals() {
   for (const [c, q] of Object.entries(S.cart)) { const p = S.products[c]; if (p && p.active !== false) { n += q; t += q * p.price; } }
   return { n, t };
 }
+// Tri alphabétique rapide (un seul comparateur réutilisé, au lieu d'en recréer un à chaque comparaison)
+const COLL = new Intl.Collator();
 function viewCart() {
   S.scanView = null;
   const items = Object.entries(S.cart).filter(([c]) => S.products[c]);
@@ -1563,7 +1621,7 @@ function viewPickDetail(o) {
   <div class="bar"><i style="width:${pct}%"></i></div>
   <div class="sub" style="margin-bottom:12px">${got} / ${need} articles prélevés</div>
   ${hero}
-  <div class="fbx ${fb ? (fb.ok ? 'ok' : 'err') : ''}">${ico(fb ? (fb.ok ? 'check' : 'alert') : 'scan')}<span>${fb ? esc(fb.msg) : 'Scannez un article avec la liseuse'}</span></div>
+  <div class="fbx ${fb ? (fb.ok ? 'ok' : 'err') : ''}" data-key="${fb ? objKey(fb) : 0}">${ico(fb ? (fb.ok ? 'check' : 'alert') : 'scan')}<span>${fb ? esc(fb.msg) : 'Scannez un article avec la liseuse'}</span></div>
   ${scanInputHtml('Saisie manuelle du code…')}
   ${rest.length ? `<h3 style="margin:20px 0 2px">À prélever ensuite (${rest.length})</h3>` + rest.map(e => line(e, `<button class="sec sm" data-act="missing" data-c="${e.code}">Manquant</button>`)).join('') : ''}
   ${done.length ? `<h3 style="margin:20px 0 2px">Déjà traités (${done.length})</h3>` + done.map(e => line(e, e.l.missing ? `<button class="red sm" data-act="missing" data-c="${e.code}">Rétablir</button>` : `<button class="sec sm" data-act="unpick" data-c="${e.code}">↩</button>`)).join('') : ''}
@@ -1579,7 +1637,7 @@ function viewProducts() {
   const cntBy = { all: all.length, noloc: all.filter(([c, p]) => noLoc(p)).length, low: all.filter(([c, p]) => isLow(p)).length, out: all.filter(([c, p]) => isOut(p)).length, hidden: all.filter(([c, p]) => p.active === false).length };
   let list = all.filter(([c, p]) => (!q || p.name.toLowerCase().includes(q) || c.includes(q)) &&
       (pf === 'all' || (pf === 'noloc' && noLoc(p)) || (pf === 'low' && isLow(p)) || (pf === 'out' && isOut(p)) || (pf === 'hidden' && p.active === false)))
-    .sort((a, b) => a[1].name.localeCompare(b[1].name)).slice(0, S.shown);
+    .sort((a, b) => COLL.compare(a[1].name, b[1].name)).slice(0, S.shown);
   return `<div class="scanbox"><div class="big">${ico('scan')}Scannez un produit</div>${scanInputHtml()}
     <button class="sec block sm" style="margin-top:10px" data-act="newInternal">Produit sans code-barres : créer un code interne</button>
     <div class="btnrow"><button class="sec sm" data-act="importP">Importer</button><button class="sec sm" data-act="exportP">Exporter</button></div></div>
@@ -1693,7 +1751,7 @@ async function addLocation() {
 function viewStock() {
   S.scanView = null;
   const list = Object.entries(S.products).filter(([c, p]) => p.active !== false)
-    .sort((a, b) => ((isOut(b[1]) ? 2 : isLow(b[1]) ? 1 : 0) - (isOut(a[1]) ? 2 : isLow(a[1]) ? 1 : 0)) || a[1].name.localeCompare(b[1].name));
+    .sort((a, b) => ((isOut(b[1]) ? 2 : isLow(b[1]) ? 1 : 0) - (isOut(a[1]) ? 2 : isLow(a[1]) ? 1 : 0)) || COLL.compare(a[1].name, b[1].name));
   const alerts = list.filter(([c, p]) => isOut(p) || isLow(p));
   const typeLbl = { prelevement: 'Prélevé', annulation: 'Annulation', annulation_prelevement: 'Remis en stock', reception: 'Réception', inventaire: 'Inventaire' };
   const nOut = list.filter(([c, p]) => isOut(p)).length;
@@ -2171,25 +2229,103 @@ const VIEWS = {
 
 let rafId = 0;
 function renderSoon() { if (rafId) return; rafId = requestAnimationFrame(() => { rafId = 0; render(); }); }
+// Mise à jour ciblée de l'écran : seules les parties qui ont changé sont modifiées.
+// L'écran ne « clignote » plus, le défilement, la saisie en cours et les photos restent en place.
+function morph(el, html) {
+  if (el._h === html && el._f === el.firstChild) return;   // rien n'a changé : aucun travail
+  el._h = html;
+  const t = document.createElement('template');
+  t.innerHTML = html;
+  morphKids(el, t.content);
+  el._f = el.firstChild;
+}
+function morphKids(a, b) {
+  const nb = Array.from(b.childNodes);
+  for (let i = 0; i < nb.length; i++) {
+    const x = a.childNodes[i], y = nb[i];
+    if (!x) { a.appendChild(y); morphMark(y); }
+    else if (morphSame(x, y)) morphNode(x, y);
+    else { a.replaceChild(y, x); morphMark(y); }
+  }
+  while (a.childNodes.length > nb.length) a.removeChild(a.lastChild);
+}
+function morphSame(x, y) {
+  return x.nodeType === y.nodeType && x.nodeName === y.nodeName &&
+    (x.nodeType !== 1 || x.getAttribute('data-key') === y.getAttribute('data-key'));
+}
+// Retient le style prévu par l'écran, pour ne pas écraser un style posé ensuite (photo, champ affiché…)
+function morphMark(n) {
+  if (n.nodeType !== 1) return;
+  if (n.hasAttribute('style')) n._st = n.getAttribute('style');
+  n.querySelectorAll('[style]').forEach(e => { e._st = e.getAttribute('style'); });
+}
+function morphNode(x, y) {
+  if (x.nodeType !== 1) { if (x.nodeValue !== y.nodeValue) x.nodeValue = y.nodeValue; return; }
+  const tag = x.nodeName, focused = x === document.activeElement;
+  for (const { name, value } of Array.from(y.attributes)) {
+    if (name === 'style') continue;
+    const prev = x.getAttribute(name);
+    if (prev !== value) {
+      x.setAttribute(name, value);
+      // Champ en cours de saisie : on ne touche à la valeur que si l'appli la change elle-même (ex. vider la recherche)
+      if (tag === 'INPUT' && name === 'value' && (!focused || x.value === (prev || ''))) x.value = value;
+      if (tag === 'INPUT' && name === 'checked') x.checked = true;
+    }
+  }
+  for (const { name } of Array.from(x.attributes)) {
+    if (name === 'style' || y.hasAttribute(name)) continue;
+    const prev = x.getAttribute(name);
+    x.removeAttribute(name);
+    if (tag === 'INPUT' && name === 'value' && (!focused || x.value === prev)) x.value = '';
+    if (tag === 'INPUT' && name === 'checked') x.checked = false;
+  }
+  const ns = y.getAttribute('style'), os = x._st === undefined ? null : x._st;
+  if (ns !== os) { if (ns === null) x.removeAttribute('style'); else x.setAttribute('style', ns); }
+  x._st = ns;
+  if (tag === 'TEXTAREA') {
+    if (x.textContent !== y.textContent) { x.textContent = y.textContent; if (!focused) x.value = y.textContent; }
+    return;
+  }
+  if (tag === 'SELECT') {
+    const pick = s => Array.from(s.options).findIndex(o => o.hasAttribute('selected'));
+    const before = pick(x);
+    morphKids(x, y);
+    const after = pick(x);
+    if (before !== after && !focused) x.selectedIndex = after < 0 ? 0 : after;
+    return;
+  }
+  morphKids(x, y);
+}
+// Clé stable d'un objet (sert à rejouer une animation quand un nouvel événement arrive)
+const _objKeys = new WeakMap();
+let _objSeq = 0;
+function objKey(o) {
+  if (!_objKeys.has(o)) _objKeys.set(o, ++_objSeq);
+  return _objKeys.get(o);
+}
 
 function render() {
   if (!db) return;
   const ae = document.activeElement;
   const aid = ae && ae.id, sel = ae && ae.selectionStart;
   // Header
-  $('#hdr').innerHTML = `${logoHtml()}<b>${esc(shopName())}</b><span class="spacer"></span>` +
+  morph($('#hdr'), `${logoHtml()}<b>${esc(shopName())}</b><span class="spacer"></span>` +
     (S.mode === 'pro' && S.pro ? `${pushOk() ? `<button class="bell ${S.pushOn ? 'on' : ''}" data-act="pushStaff" aria-label="${S.pushOn ? 'Désactiver les alertes' : 'Activer les alertes'}"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9a6 6 0 0 1 12 0c0 6 2 7 2 7H4s2-1 2-7M10 20a2 2 0 0 0 4 0${S.pushOn ? '' : 'M4 4l16 16'}"/></svg></button>` : ''}<span class="who"><span class="av">${esc((S.pro.name || '?').charAt(0).toUpperCase())}</span>${S.pro.role === 'manager' ? 'Gérant' : 'Préparateur'}</span><button data-act="logout">Quitter</button>`
-      : `<button data-act="login">Espace équipe</button>`);
+      : `<button data-act="login">Espace équipe</button>`));
   // Nav
   const items = navItems();
   if (!VIEWS[S.mode][S.view]) S.view = items[0][0];
   const po = S.pickId && S.orders[S.pickId];
   document.body.classList.toggle('focus', !!(S.mode === 'pro' && S.view === 'picking' && po && po.status === 'en_preparation'));
-  $('#nav').innerHTML = items.map(([k, ic, l, n]) => `<button class="${S.view === k ? 'on' : ''}" data-act="nav" data-v="${k}"><span class="ic">${ico(ic)}${n ? `<span class="nb">${n > 99 ? '99+' : n}</span>` : ''}</span>${l}</button>`).join('');
-  const onBtn = $('#nav .on');
-  if (onBtn) $('#nav').scrollLeft = onBtn.offsetLeft - ($('#nav').clientWidth - onBtn.offsetWidth) / 2;
+  morph($('#nav'), items.map(([k, ic, l, n]) => `<button class="${S.view === k ? 'on' : ''}" data-act="nav" data-v="${k}"><span class="ic">${ico(ic)}${n ? `<span class="nb">${n > 99 ? '99+' : n}</span>` : ''}</span>${l}</button>`).join(''));
+  // Centre l'onglet actif seulement quand on change d'écran (évite un recalcul à chaque mise à jour)
+  if (S._navFor !== S.mode + S.view) {
+    S._navFor = S.mode + S.view;
+    const onBtn = $('#nav .on');
+    if (onBtn) $('#nav').scrollLeft = onBtn.offsetLeft - ($('#nav').clientWidth - onBtn.offsetWidth) / 2;
+  }
   // View
-  $('#view').innerHTML = VIEWS[S.mode][S.view]();
+  morph($('#view'), VIEWS[S.mode][S.view]());
   loadPhotos();
   if (aid) { const el = document.getElementById(aid); if (el && el.tagName === 'INPUT') { el.focus(); try { el.setSelectionRange(sel, sel); } catch (e) { } } }
 }
